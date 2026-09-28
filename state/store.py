@@ -1,0 +1,346 @@
+"""
+Модуль 0.5 — state/store.py [Архітектурне рішення]
+
+Персистентне сховище стану (SQLite, WAL): лічильник денного ризику,
+лічильник збитків поспіль, прогрес БСУ->БПУ1->БПУ2, активні рівні,
+звірка виконання наказів (order_acks), версії конфіга.
+
+Модель паралелізму (п. 19.3):
+- Одне з'єднання-writer на процес (Singleton тут), WAL-режим дозволяє
+  конкурентні читання під час запису.
+- Критичні секції ("перевірити ліміт -> записати ордер -> оновити
+  лічильник") виконуються під BEGIN IMMEDIATE через контекстний
+  менеджер transaction(), щоб виключити race між символами.
+"""
+from __future__ import annotations
+
+import sqlite3
+import threading
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterator, Optional
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS daily_risk_counters (
+  symbol TEXT NOT NULL,
+  trading_day TEXT NOT NULL,
+  used_risk_pct REAL NOT NULL DEFAULT 0,
+  trades_count INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (symbol, trading_day)
+);
+
+CREATE TABLE IF NOT EXISTS consecutive_losses (
+  symbol TEXT PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 0,
+  last_trade_result TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS active_levels (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  symbol TEXT NOT NULL,
+  price REAL NOT NULL,
+  level_type TEXT NOT NULL,
+  strength REAL NOT NULL,
+  touches INTEGER NOT NULL DEFAULT 0,
+  false_breakouts INTEGER NOT NULL DEFAULT 0,
+  is_paranormal INTEGER NOT NULL DEFAULT 0,
+  first_touch_time TEXT NOT NULL,
+  last_touch_time TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_active_levels_symbol_status ON active_levels(symbol, status);
+
+CREATE TABLE IF NOT EXISTS rebound_progress (
+  symbol TEXT NOT NULL,
+  level_id INTEGER NOT NULL REFERENCES active_levels(id),
+  stage TEXT NOT NULL,
+  bar_time TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (symbol, level_id)
+);
+
+CREATE TABLE IF NOT EXISTS order_acks (
+  symbol TEXT NOT NULL,
+  bar_time TEXT NOT NULL,
+  order_written_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  ticket INTEGER,
+  resolved_at TEXT,
+  PRIMARY KEY (symbol, bar_time)
+);
+
+CREATE TABLE IF NOT EXISTS config_versions (
+  version TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  file_hash TEXT NOT NULL,
+  note TEXT
+);
+"""
+
+
+def _utcnow_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class StateStore:
+    """Singleton в межах процесу — див. п. 19.3. Не інстанціюйте напряму
+    з кількох потоків; беріть store через StateStore.instance()."""
+
+    _instance: Optional["StateStore"] = None
+    _instance_lock = threading.Lock()
+
+    def __init__(self, db_path: Path | str):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(
+            str(self.db_path), check_same_thread=False, isolation_level=None
+        )
+        self._conn.row_factory = sqlite3.Row
+        self._write_lock = threading.RLock()
+        self._init_pragmas_and_schema()
+
+    @classmethod
+    def instance(cls, db_path: Path | str | None = None) -> "StateStore":
+        with cls._instance_lock:
+            if cls._instance is None:
+                if db_path is None:
+                    raise ValueError("Перший виклик instance() потребує db_path")
+                cls._instance = cls(db_path)
+            return cls._instance
+
+    @classmethod
+    def reset_instance_for_tests(cls) -> None:
+        """Лише для тестів: скидає Singleton між тест-кейсами."""
+        with cls._instance_lock:
+            if cls._instance is not None:
+                cls._instance._conn.close()
+            cls._instance = None
+
+    def _init_pragmas_and_schema(self) -> None:
+        with self._write_lock:
+            self._conn.execute("PRAGMA journal_mode=WAL;")
+            self._conn.execute("PRAGMA foreign_keys=ON;")
+            self._conn.executescript(SCHEMA)
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        """BEGIN IMMEDIATE навколо критичної секції (п. 19.3) — серіалізує
+        конкурентні перевірка-ліміту+запис між символами через єдиний
+        writer-конекшн."""
+        with self._write_lock:
+            self._conn.execute("BEGIN IMMEDIATE;")
+            try:
+                yield self._conn
+                self._conn.execute("COMMIT;")
+            except Exception:
+                self._conn.execute("ROLLBACK;")
+                raise
+
+    # ---------------- daily_risk_counters ----------------
+
+    def get_daily_risk(self, symbol: str, trading_day: str) -> tuple[float, int]:
+        row = self._conn.execute(
+            "SELECT used_risk_pct, trades_count FROM daily_risk_counters "
+            "WHERE symbol=? AND trading_day=?",
+            (symbol, trading_day),
+        ).fetchone()
+        if row is None:
+            return 0.0, 0
+        return row["used_risk_pct"], row["trades_count"]
+
+    def add_daily_risk(self, symbol: str, trading_day: str, risk_pct_delta: float) -> None:
+        with self.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO daily_risk_counters (symbol, trading_day, used_risk_pct, trades_count, updated_at)
+                VALUES (?, ?, ?, 1, ?)
+                ON CONFLICT(symbol, trading_day) DO UPDATE SET
+                    used_risk_pct = used_risk_pct + excluded.used_risk_pct,
+                    trades_count = trades_count + 1,
+                    updated_at = excluded.updated_at
+                """,
+                (symbol, trading_day, risk_pct_delta, _utcnow_iso()),
+            )
+
+    # ---------------- consecutive_losses ----------------
+
+    def get_consecutive_losses(self, symbol: str) -> int:
+        row = self._conn.execute(
+            "SELECT count FROM consecutive_losses WHERE symbol=?", (symbol,)
+        ).fetchone()
+        return row["count"] if row else 0
+
+    def record_trade_result(self, symbol: str, result: str) -> int:
+        """result: 'win' | 'loss'. Повертає новий лічильник поспіль-збитків."""
+        if result not in ("win", "loss"):
+            raise ValueError("result має бути 'win' або 'loss'")
+        with self.transaction() as conn:
+            row = conn.execute(
+                "SELECT count FROM consecutive_losses WHERE symbol=?", (symbol,)
+            ).fetchone()
+            new_count = (row["count"] + 1) if (result == "loss" and row) else (1 if result == "loss" else 0)
+            conn.execute(
+                """
+                INSERT INTO consecutive_losses (symbol, count, last_trade_result, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(symbol) DO UPDATE SET
+                    count = excluded.count,
+                    last_trade_result = excluded.last_trade_result,
+                    updated_at = excluded.updated_at
+                """,
+                (symbol, new_count, result, _utcnow_iso()),
+            )
+            return new_count
+
+    # ---------------- active_levels ----------------
+
+    def insert_level(
+        self, symbol: str, price: float, level_type: str, strength: float,
+        touches: int, false_breakouts: int, is_paranormal: bool,
+        first_touch_time: str, last_touch_time: str,
+    ) -> int:
+        with self.transaction() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO active_levels
+                (symbol, price, level_type, strength, touches, false_breakouts,
+                 is_paranormal, first_touch_time, last_touch_time, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+                """,
+                (symbol, price, level_type, strength, touches, false_breakouts,
+                 int(is_paranormal), first_touch_time, last_touch_time, _utcnow_iso()),
+            )
+            return cur.lastrowid
+
+    def get_active_levels(self, symbol: str) -> list[sqlite3.Row]:
+        return self._conn.execute(
+            "SELECT * FROM active_levels WHERE symbol=? AND status='active' ORDER BY price",
+            (symbol,),
+        ).fetchall()
+
+    def update_level_touch(
+        self, level_id: int, touches_delta: int, false_breakouts_delta: int,
+        strength: float, last_touch_time: str,
+    ) -> None:
+        with self.transaction() as conn:
+            conn.execute(
+                """
+                UPDATE active_levels SET
+                    touches = touches + ?,
+                    false_breakouts = false_breakouts + ?,
+                    strength = ?,
+                    last_touch_time = ?
+                WHERE id = ?
+                """,
+                (touches_delta, false_breakouts_delta, strength, last_touch_time, level_id),
+            )
+
+    def archive_stale_levels(self, symbol: str, cutoff_iso: str) -> int:
+        """Пруннінг (п. 17/18) — деактивує рівні без дотиків довше max_age_days."""
+        with self.transaction() as conn:
+            cur = conn.execute(
+                """
+                UPDATE active_levels SET status='archived'
+                WHERE symbol=? AND status='active' AND last_touch_time < ?
+                """,
+                (symbol, cutoff_iso),
+            )
+            return cur.rowcount
+
+    def trim_excess_active_levels(self, symbol: str, max_count: int) -> int:
+        """Пруннінг за лімітом кількості (п. 11.1.4): якщо активних рівнів
+        більше max_active_levels_per_symbol — архівує найслабші за σ(L)
+        понад ліміт."""
+        with self.transaction() as conn:
+            rows = conn.execute(
+                """
+                SELECT id FROM active_levels
+                WHERE symbol=? AND status='active'
+                ORDER BY strength DESC, last_touch_time DESC
+                """,
+                (symbol,),
+            ).fetchall()
+            excess_ids = [r["id"] for r in rows[max_count:]]
+            if not excess_ids:
+                return 0
+            placeholders = ",".join("?" * len(excess_ids))
+            conn.execute(
+                f"UPDATE active_levels SET status='archived' WHERE id IN ({placeholders})",
+                excess_ids,
+            )
+            return len(excess_ids)
+
+    # ---------------- rebound_progress ----------------
+
+    def set_rebound_stage(self, symbol: str, level_id: int, stage: str, bar_time: str) -> None:
+        if stage not in ("BSU", "BPU1", "BPU2"):
+            raise ValueError("stage має бути BSU/BPU1/BPU2")
+        with self.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO rebound_progress (symbol, level_id, stage, bar_time, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(symbol, level_id) DO UPDATE SET
+                    stage=excluded.stage, bar_time=excluded.bar_time, updated_at=excluded.updated_at
+                """,
+                (symbol, level_id, stage, bar_time, _utcnow_iso()),
+            )
+
+    def get_rebound_stage(self, symbol: str, level_id: int) -> Optional[str]:
+        row = self._conn.execute(
+            "SELECT stage FROM rebound_progress WHERE symbol=? AND level_id=?",
+            (symbol, level_id),
+        ).fetchone()
+        return row["stage"] if row else None
+
+    # ---------------- order_acks (п. 4.1) ----------------
+
+    def record_order_written(self, symbol: str, bar_time: str) -> None:
+        with self.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO order_acks (symbol, bar_time, order_written_at, status)
+                VALUES (?, ?, ?, 'pending')
+                ON CONFLICT(symbol, bar_time) DO NOTHING
+                """,
+                (symbol, bar_time, _utcnow_iso()),
+            )
+
+    def resolve_order_ack(self, symbol: str, bar_time: str, status: str, ticket: int | None = None) -> None:
+        if status not in ("executed", "presumed_rejected_by_ea"):
+            raise ValueError("status має бути executed/presumed_rejected_by_ea")
+        with self.transaction() as conn:
+            conn.execute(
+                """
+                UPDATE order_acks SET status=?, ticket=?, resolved_at=?
+                WHERE symbol=? AND bar_time=?
+                """,
+                (status, ticket, _utcnow_iso(), symbol, bar_time),
+            )
+
+    def get_pending_order_acks(self, symbol: str | None = None) -> list[sqlite3.Row]:
+        if symbol:
+            return self._conn.execute(
+                "SELECT * FROM order_acks WHERE status='pending' AND symbol=?", (symbol,)
+            ).fetchall()
+        return self._conn.execute("SELECT * FROM order_acks WHERE status='pending'").fetchall()
+
+    # ---------------- config_versions (п. 15) ----------------
+
+    def record_config_version(self, version: str, file_hash: str, note: str = "") -> None:
+        with self.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO config_versions (version, created_at, file_hash, note)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(version) DO NOTHING
+                """,
+                (version, _utcnow_iso(), file_hash, note),
+            )
+
+    def close(self) -> None:
+        self._conn.close()

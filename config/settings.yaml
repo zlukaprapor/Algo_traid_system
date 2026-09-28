@@ -1,0 +1,92 @@
+version: "2026-09-20_v1"
+
+paths:
+  # п. 19.6 — єдине джерело істини для всіх 6 CSV і файлів _order.csv/_status.json
+  mt5_files_dir: "/home/otk/.mt5/drive_c/Program Files/MetaTrader 5/MQL5/Files"
+  state_db: "state/gerchik_state.db"
+  logs_dir: "logs"
+
+broker:
+  # п. 1.2 — вручну оновлюється при DST-переході на боці брокера; впливає лише на аналітику
+  broker_gmt_offset_hours: 2
+
+watcher:
+  poll_interval_sec: 1.0
+  debounce_ms: 800          # п. 19.5 — "тиха пауза" перед читанням дописуваного CSV
+  invalid_row_fail_after: 5 # п. 19.5 — N циклів невалідності поспіль -> ERROR
+
+levels:
+  eps_points: 1.5              # ε — толеранс дотику рівня (10.1.1), forex 1-2 пункти
+  min_touches: 3                # мінімум дотиків для валідного рівня
+  paranormal_bar_mult: 2.0      # поріг паранормального бару (10.1.2)
+  strength_weights: {touches: 1.0, false_breakouts: 1.5, paranormal: 1.0, historical: 0.5, mirror: 0.5}
+  max_age_days: 730             # пруннінг: рівень без дотиків довше — деактивується (п. 18)
+  max_active_levels_per_symbol: 40   # верхня межа списку активних рівнів (п. 18)
+  incremental_update_budget_sec: 5.0  # п. 19.4
+
+confirmation:
+  impulse_k_min: 2.0            # I >= k*ADR (10.4)
+  impulse_k_strong: 3.0
+  confirmation_window_bars: 3   # w — скільки барів M15 чекати на підтвердження
+
+risk:
+  gas_tank_threshold: 0.20
+  gas_tank_local_extreme_lookback_bars: 20   # [Інженерне рішення] вікно для "новий локальний екстремум" (11.6)
+  sl_calc_pct_min: 0.001
+  sl_calc_pct_max: 0.002
+  sl_tech_offset_points: 1.5   # [Інженерне рішення] "1-2 пункти" (11.7.2) — конкретне значення, калібрується
+  atr_to_stop_min_ratio: 5.0
+  sl_tech_max_over_calc: 1.2
+  rr_min: 3.0
+
+money_management:
+  daily_risk_pct_min: 0.01
+  daily_risk_pct_max: 0.03
+  trades_per_day: 4
+  max_consecutive_losses: 3
+
+portfolio_risk:                 # п. 12 [Архітектурне рішення]
+  correlation_groups:
+    usd_group: [EURUSD, XAUUSD]
+    jpy_group: [GBPJPY]
+  max_group_risk_pct: 0.035     # ліміт сумарного ризику відкритих позицій у групі
+
+scoring:
+  weights: {level_strength: 0.4, impulse_strength: 0.3, approach_bias: 0.2, rr_bonus: 0.1}
+  # [Інженерне рішення] — межі нормалізації компонент p̂ у [0,1], не задані
+  # явно в ТЗ (11.10 лише каже "f — ваги з конфігу"). impulse_strength
+  # нормалізується відносно confirmation.impulse_k_strong (перевикористання
+  # вже наявної константи "сильного" імпульсу).
+  level_strength_norm_cap: 10.0
+  rr_norm_cap: 10.0
+
+sessions:                       # п. 14 [Архітектурне рішення]
+  GBPJPY: {block_windows: ["21:00-01:00"]}   # у часі брокера; азійська тонка ліквідність
+
+execution:
+  order_ack_timeout_min: 5      # п. 4.1 — скільки чекати position_open у status.json
+
+trade_lifecycle:
+  # Модуль 7 — дедлайн угоди за max_bars (п. 3, таблиця модулів). Точне
+  # число не задане в ТЗ явно — [Інженерне рішення], підлягає каліброванню
+  # (п. 13.2) так само, як інші константи такого роду. Використовується
+  # головно бектестом (п. 13.1) для примусового закриття угоди, якщо ні
+  # SL, ні TP не спрацювали за max_bars_open барів M15.
+  max_bars_open: 20   # ~5 год на M15
+
+symbols:
+  EURUSD:
+    point_size: 0.00001   # 5-значний брокер (підтверджено зразком: 1.14887)
+    digits: 5
+    timeframes: [H1, M15]
+    risk: {}
+  GBPJPY:
+    point_size: 0.001     # 3-значний брокер, типово для JPY-крос-пар
+    digits: 3
+    timeframes: [H1, M15]
+    risk: {}
+  XAUUSD:
+    point_size: 0.01      # типове значення для золота — ОБОВ'ЯЗКОВО звірити з реальним брокером перед live (п. 19.1)
+    digits: 2
+    timeframes: [H1, M15]
+    risk: {sl_calc_pct_max: 0.003}
