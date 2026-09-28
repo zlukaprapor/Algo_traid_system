@@ -50,6 +50,7 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
@@ -67,7 +68,7 @@ from filters import session_filter
 from levels import level_engine
 from scoring import probability
 from signals import confirmation, pattern_classifier
-from state.store import StateStore
+from state.store import EMERGENCY_STOP_FLAG, StateStore
 from utils.pipeline_log import Check, PipelineLogger
 
 log = logging.getLogger("gerchik.runner")
@@ -145,12 +146,34 @@ def read_order_csv(path: Path) -> Optional[dict]:
 
 class RuntimeControl:
     """Спільні прапорці керування. Runner перевіряє їх на КОЖНОМУ M15-барі.
-    Етап 3 (дашборд) підв'яже їх до SQLite (`symbol_enabled`, stop-кнопка)."""
 
-    def __init__(self) -> None:
+    Етап 3: якщо передано `store`, до внутрішніх (in-memory) прапорців додаються
+    прапорці з SQLite, які виставляє дашборд (окремий процес): `runtime_flags`
+    (`emergency_stop`) і `symbol_enabled`. Без `store` поведінка як раніше."""
+
+    def __init__(self, store: Optional[StateStore] = None) -> None:
         self._lock = threading.Lock()
         self._emergency = False
         self._disabled: set[str] = set()
+        self._store = store
+
+    def _store_emergency(self) -> bool:
+        if self._store is None:
+            return False
+        try:
+            return self._store.get_runtime_flag(EMERGENCY_STOP_FLAG) == "1"
+        except sqlite3.Error:
+            log.exception("не вдалось прочитати прапорець %s зі SQLite", EMERGENCY_STOP_FLAG)
+            return False
+
+    def _store_enabled(self, symbol: str) -> bool:
+        if self._store is None:
+            return True
+        try:
+            return self._store.is_symbol_enabled(symbol)
+        except sqlite3.Error:
+            log.exception("не вдалось прочитати symbol_enabled(%s) зі SQLite", symbol)
+            return True
 
     def trigger_emergency_stop(self) -> None:
         with self._lock:
@@ -163,7 +186,9 @@ class RuntimeControl:
     @property
     def emergency_stopped(self) -> bool:
         with self._lock:
-            return self._emergency
+            if self._emergency:
+                return True
+        return self._store_emergency()
 
     def set_symbol_enabled(self, symbol: str, enabled: bool) -> None:
         with self._lock:
@@ -171,7 +196,9 @@ class RuntimeControl:
 
     def is_symbol_enabled(self, symbol: str) -> bool:
         with self._lock:
-            return (not self._emergency) and symbol not in self._disabled
+            if self._emergency or symbol in self._disabled:
+                return False
+        return (not self._store_emergency()) and self._store_enabled(symbol)
 
 
 @dataclass
@@ -505,9 +532,22 @@ class SymbolRunner:
             if decision.accepted:
                 self._commit(decision.order, daily.risk_pct_to_allocate)
 
+    def _effective_dry_run(self) -> bool:
+        """Прапорець --dry-run процесу АБО примусовий dry-run символу з дашборда
+        (`symbol_mode`). Дашборд може лише знизити режим до dry-run або зняти
+        своє обмеження — live-запис `_order.csv` без --dry-run процесу лишається
+        дефолтною поведінкою main.py."""
+        if self.dry_run:
+            return True
+        try:
+            return self.store.get_symbol_mode(self.symbol) == "dry_run"
+        except sqlite3.Error:
+            log.exception("%s: не вдалось прочитати symbol_mode — працюємо за режимом запуску", self.symbol)
+            return False
+
     def _commit(self, order: Order, risk_pct: float) -> None:
         symbol = self.symbol
-        if self.dry_run:
+        if self._effective_dry_run():
             deadline = trade_lifecycle.compute_deadline(order.bar_time, self.config)
             self.book.add(symbol, order.direction, risk_pct, order.bar_time, dry_deadline=deadline)
             if self.logger:

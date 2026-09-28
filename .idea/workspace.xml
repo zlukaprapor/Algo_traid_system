@@ -4,17 +4,25 @@
     <option name="autoReloadType" value="ALL" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="89b5ace1-1996-4dc6-a37a-a1ac949dfa5f" name="Changes" comment="add log mod1">
-      <change afterPath="$PROJECT_DIR$/execution/runner.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/tests/test_runner.py" afterDir="false" />
+    <list default="true" id="89b5ace1-1996-4dc6-a37a-a1ac949dfa5f" name="Changes" comment="add main mod2">
+      <change afterPath="$PROJECT_DIR$/dashboard/__init__.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/dashboard/app.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/dashboard/data_access.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/execution/runner.py" beforeDir="false" afterPath="$PROJECT_DIR$/execution/runner.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/fixtures/EURUSD_H1_sample.csv" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/state/store.py" beforeDir="false" afterPath="$PROJECT_DIR$/state/store.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
     <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="DatabaseLocalColorSettings">
+    <colors>
+      <entry key="45dfcbda-a9df-487a-8523-8523a17525e9" value="" />
+    </colors>
   </component>
   <component name="EmbeddingIndexingInfo">
     <option name="cachedIndexableFilesCount" value="8" />
@@ -41,61 +49,61 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.0000000031109448" />
-      <entry key="MS500" value="1.0198953275824385" />
-      <entry key="S2" value="1.462733015271276" />
-      <entry key="S5" value="2.3664252017366123" />
-      <entry key="S10" value="3.2469433496990616" />
-      <entry key="S30" value="4.271982428706057" />
-      <entry key="S60" value="4.613901252365662" />
-      <entry key="M2" value="4.801111367970099" />
-      <entry key="M5" value="5.000279452262201" />
-      <entry key="M10" value="5.964701099598775" />
-      <entry key="M15" value="7.375215502897043" />
-      <entry key="M30" value="10.885230922173134" />
-      <entry key="H1" value="14.35418540130804" />
-      <entry key="H2" value="16.8312561247796" />
-      <entry key="H4" value="18.31764704949604" />
-      <entry key="D1" value="19.704889251857843" />
-      <entry key="W1" value="19.957465399389164" />
+      <entry key="MS100" value="1.0" />
+      <entry key="MS500" value="1.0003694827390632" />
+      <entry key="S2" value="1.164633344168785" />
+      <entry key="S5" value="1.686020581648591" />
+      <entry key="S10" value="2.155588547865419" />
+      <entry key="S30" value="2.6606600159686105" />
+      <entry key="S60" value="2.8217418921226005" />
+      <entry key="M2" value="2.9086059517958196" />
+      <entry key="M5" value="2.966070259128027" />
+      <entry key="M10" value="3.131941550199101" />
+      <entry key="M15" value="3.622273050802609" />
+      <entry key="M30" value="6.187097549224783" />
+      <entry key="H1" value="10.771549723009754" />
+      <entry key="H2" value="15.385499565038904" />
+      <entry key="H4" value="18.71353798396818" />
+      <entry key="D1" value="22.207700165112044" />
+      <entry key="W1" value="22.884738344311387" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
       <entry key="MS500" value="0.0" />
-      <entry key="S2" value="2.155E-320" />
-      <entry key="S5" value="1.3596130792866156E-128" />
-      <entry key="S10" value="1.1660244762811002E-64" />
-      <entry key="S30" value="4.88542730780868E-22" />
-      <entry key="S60" value="2.2103002754849136E-11" />
-      <entry key="M2" value="4.701383068294809E-6" />
-      <entry key="M5" value="0.007394184034460781" />
-      <entry key="M10" value="0.08598944141265705" />
-      <entry key="M15" value="0.19481845065745232" />
-      <entry key="M30" value="0.4413824312967751" />
-      <entry key="H1" value="0.6643661876531459" />
-      <entry key="H2" value="0.8150866135897128" />
-      <entry key="H4" value="0.9028214738195547" />
-      <entry key="D1" value="0.9831059246918201" />
-      <entry key="W1" value="0.9975689016197221" />
+      <entry key="S2" value="0.0" />
+      <entry key="S5" value="2.5113E-320" />
+      <entry key="S10" value="1.5847938447207168E-160" />
+      <entry key="S30" value="5.411582187196833E-54" />
+      <entry key="S60" value="2.3262807627620616E-27" />
+      <entry key="M2" value="4.823153286763815E-14" />
+      <entry key="M5" value="4.713379687359385E-6" />
+      <entry key="M10" value="0.0021710319406584933" />
+      <entry key="M15" value="0.016766566738080104" />
+      <entry key="M30" value="0.12948577813057355" />
+      <entry key="H1" value="0.3598413235449391" />
+      <entry key="H2" value="0.5998677550468426" />
+      <entry key="H4" value="0.7745113007870466" />
+      <entry key="D1" value="0.9583069249623024" />
+      <entry key="W1" value="0.9939345877109436" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.9659363319507216" />
-      <entry key="MS500" value="1.0128777943291918" />
-      <entry key="S2" value="1.4603334828778567" />
-      <entry key="S5" value="2.3649000012615784" />
-      <entry key="S10" value="3.2459021045209546" />
-      <entry key="S30" value="4.27152743341278" />
-      <entry key="S60" value="4.613655797867466" />
-      <entry key="M2" value="4.800988078863338" />
-      <entry key="M5" value="5.00741067032538" />
-      <entry key="M10" value="6.049458993016935" />
-      <entry key="M15" value="7.568205038365478" />
-      <entry key="M30" value="11.324561997724832" />
-      <entry key="H1" value="15.01701313032346" />
-      <entry key="H2" value="17.645400402124892" />
-      <entry key="H4" value="19.219946997738898" />
-      <entry key="D1" value="20.687900577674625" />
-      <entry key="W1" value="20.95502058931923" />
+      <entry key="MS100" value="0.9726549474122855" />
+      <entry key="MS500" value="0.9948376082350524" />
+      <entry key="S2" value="1.163019938117236" />
+      <entry key="S5" value="1.68508591248783" />
+      <entry key="S10" value="2.1549909746607234" />
+      <entry key="S30" value="2.6604141301326574" />
+      <entry key="S60" value="2.8216115029727997" />
+      <entry key="M2" value="2.908538749504886" />
+      <entry key="M5" value="2.9660474221561075" />
+      <entry key="M10" value="3.134067711722361" />
+      <entry key="M15" value="3.638873012917473" />
+      <entry key="M30" value="6.315976921770084" />
+      <entry key="H1" value="11.13055546157687" />
+      <entry key="H2" value="15.984672647577797" />
+      <entry key="H4" value="19.487601301605906" />
+      <entry key="D1" value="23.16591478120437" />
+      <entry key="W1" value="23.878659256533865" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo"><![CDATA[{
@@ -122,7 +130,7 @@
     "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
     "git-widget-placeholder": "master",
     "junie.onboarding.icon.badge.shown": "true",
-    "last_opened_file_path": "/home/otk/Downloads/gerchik_stage2/gerchik/utils",
+    "last_opened_file_path": "/home/otk/PycharmProjects/Algo_traid_system",
     "node.js.detected.package.eslint": "true",
     "node.js.detected.package.jshint": "true",
     "node.js.detected.package.tslint": "true",
@@ -132,20 +140,22 @@
     "nodejs_package_manager_path": "npm",
     "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
     "to.speed.mode.migration.done": "true",
-    "two.files.diff.last.used.file": "/home/otk/Downloads/engine.py",
-    "two.files.diff.last.used.folder": "/home/otk/Downloads/gerchik_stage2/gerchik/utils"
+    "two.files.diff.last.used.file": "/home/otk/Downloads/gerchik_stage3/gerchik/main.py",
+    "two.files.diff.last.used.folder": "/home/otk/Downloads/gerchik_stage3/gerchik/utils"
   }
 }]]></component>
   <component name="RecentsManager">
     <key name="CopyFile.RECENT_KEYS">
       <recent name="$PROJECT_DIR$" />
+      <recent name="$PROJECT_DIR$/state" />
+      <recent name="$PROJECT_DIR$/execution" />
     </key>
     <key name="MoveFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/dashboard" />
       <recent name="$PROJECT_DIR$" />
       <recent name="$PROJECT_DIR$/tests" />
       <recent name="$PROJECT_DIR$/state" />
       <recent name="$PROJECT_DIR$/execution" />
-      <recent name="$PROJECT_DIR$/utils" />
     </key>
   </component>
   <component name="RunManager">
@@ -188,7 +198,7 @@
       <option name="number" value="Default" />
       <option name="presentableId" value="Default" />
       <updated>1790574885345</updated>
-      <workItem from="1790574886407" duration="5067000" />
+      <workItem from="1790574886407" duration="8774000" />
     </task>
     <task id="LOCAL-00001" summary="init commit">
       <option name="closed" value="true" />
@@ -206,7 +216,15 @@
       <option name="project" value="LOCAL" />
       <updated>1790578344315</updated>
     </task>
-    <option name="localTasksCounter" value="3" />
+    <task id="LOCAL-00003" summary="add main mod2">
+      <option name="closed" value="true" />
+      <created>1790581536802</created>
+      <option name="number" value="00003" />
+      <option name="presentableId" value="LOCAL-00003" />
+      <option name="project" value="LOCAL" />
+      <updated>1790581536802</updated>
+    </task>
+    <option name="localTasksCounter" value="4" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -215,7 +233,8 @@
   <component name="VcsManagerConfiguration">
     <MESSAGE value="init commit" />
     <MESSAGE value="add log mod1" />
-    <option name="LAST_COMMIT_MESSAGE" value="add log mod1" />
+    <MESSAGE value="add main mod2" />
+    <option name="LAST_COMMIT_MESSAGE" value="add main mod2" />
   </component>
   <component name="com.intellij.coverage.CoverageDataManagerImpl">
     <SUITE FILE_PATH="coverage/Algo_traid_system$.coverage" NAME=" Coverage Results" MODIFIED="1790581031064" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$" />

@@ -110,7 +110,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     logger = PipelineLogger(Path(config.get("paths", "logs_dir")), config.version)
 
     book = PositionBook()
-    control = RuntimeControl()
+    control = RuntimeControl(store=store)   # Етап 3: прапорці дашборда (SQLite)
     stop_event = threading.Event()
 
     log.info(

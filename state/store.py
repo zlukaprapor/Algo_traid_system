@@ -79,7 +79,29 @@ CREATE TABLE IF NOT EXISTS config_versions (
   file_hash TEXT NOT NULL,
   note TEXT
 );
+
+-- Етап 3 (дашборд, п. 8): прапорці керування. Дашборд (окремий процес) лише
+-- пише сюди, runner на кожному M15-барі читає (див. RuntimeControl).
+CREATE TABLE IF NOT EXISTS symbol_enabled (
+  symbol TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS symbol_mode (   -- 'dry_run' | 'live'; немає рядка = діє режим запуску main.py
+  symbol TEXT PRIMARY KEY,
+  mode TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS runtime_flags (  -- напр. emergency_stop = '1'
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 """
+
+EMERGENCY_STOP_FLAG = "emergency_stop"
 
 
 def _utcnow_iso() -> str:
@@ -372,6 +394,55 @@ class StateStore:
                 """,
                 (version, _utcnow_iso(), file_hash, note),
             )
+
+    # ---------------- керування з дашборда (Етап 3, п. 8) ----------------
+
+    def set_symbol_enabled(self, symbol: str, enabled: bool) -> None:
+        with self.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO symbol_enabled (symbol, enabled, updated_at) VALUES (?, ?, ?)
+                ON CONFLICT(symbol) DO UPDATE SET enabled=excluded.enabled, updated_at=excluded.updated_at
+                """,
+                (symbol, int(enabled), _utcnow_iso()),
+            )
+
+    def is_symbol_enabled(self, symbol: str) -> bool:
+        """Немає рядка = символ увімкнений (дефолт до першого дотику дашборда)."""
+        row = self._conn.execute(
+            "SELECT enabled FROM symbol_enabled WHERE symbol=?", (symbol,)
+        ).fetchone()
+        return True if row is None else bool(row["enabled"])
+
+    def set_symbol_mode(self, symbol: str, mode: str) -> None:
+        if mode not in ("dry_run", "live"):
+            raise ValueError("mode має бути 'dry_run' або 'live'")
+        with self.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO symbol_mode (symbol, mode, updated_at) VALUES (?, ?, ?)
+                ON CONFLICT(symbol) DO UPDATE SET mode=excluded.mode, updated_at=excluded.updated_at
+                """,
+                (symbol, mode, _utcnow_iso()),
+            )
+
+    def get_symbol_mode(self, symbol: str) -> Optional[str]:
+        row = self._conn.execute("SELECT mode FROM symbol_mode WHERE symbol=?", (symbol,)).fetchone()
+        return row["mode"] if row else None
+
+    def set_runtime_flag(self, key: str, value: str) -> None:
+        with self.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO runtime_flags (key, value, updated_at) VALUES (?, ?, ?)
+                ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at
+                """,
+                (key, value, _utcnow_iso()),
+            )
+
+    def get_runtime_flag(self, key: str, default: Optional[str] = None) -> Optional[str]:
+        row = self._conn.execute("SELECT value FROM runtime_flags WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else default
 
     def close(self) -> None:
         """Graceful shutdown: дописує WAL у основний файл і закриває з'єднання."""
