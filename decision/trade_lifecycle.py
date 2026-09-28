@@ -16,7 +16,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from typing import Optional
+
 from config.symbol_configs import AppConfig
+from utils.pipeline_log import Check, PipelineLogger
 
 BAR_TIME_FMT = "%Y.%m.%dT%H:%M"
 M15_MINUTES = 15
@@ -59,3 +62,29 @@ def bars_remaining(current_bar_time: str, deadline: TradeDeadline) -> int:
     від'ємне значення — угода вже прострочена."""
     delta = _parse(deadline.deadline_bar_time) - _parse(current_bar_time)
     return int(delta.total_seconds() // (M15_MINUTES * 60))
+
+
+def compute_deadline_and_log(
+    entry_bar_time: str, config: AppConfig, symbol: str,
+    logger: Optional[PipelineLogger] = None, current_bar_time: Optional[str] = None,
+) -> TradeDeadline:
+    """compute_deadline() + рівно ОДИН запис Модуля 7 (п. 6.1): deadline_bar_time
+    і bars_remaining (від current_bar_time, за замовчуванням — від бару входу,
+    тобто = max_bars на момент відкриття)."""
+    deadline = compute_deadline(entry_bar_time, config)
+    if logger:
+        remaining = bars_remaining(current_bar_time or entry_bar_time, deadline)
+        logger.log(
+            symbol=symbol, tf="M15", bar_time=entry_bar_time, module=7, module_name="trade_lifecycle",
+            checks=[
+                Check("deadline_bar_time", deadline.deadline_bar_time,
+                      f"entry + {deadline.max_bars} M15 bars", True),
+                Check("bars_remaining", remaining, "> 0", remaining > 0),
+            ],
+            result="passed" if remaining > 0 else "rejected",
+            reason=None if remaining > 0 else "deadline_already_expired",
+            next_module=8 if remaining > 0 else None,
+            extra={"max_bars": deadline.max_bars},
+        )
+    return deadline
+

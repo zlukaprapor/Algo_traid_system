@@ -17,6 +17,16 @@ from typing import Any, Literal
 
 Result = Literal["passed", "rejected", "skipped"]
 
+# Єдиний реєстр номерів/назв модулів (п. 3 ТЗ) — щоб "мовчазні діри" (п. 6.1)
+# закривались записами skipped з тими самими module/module_name, що й у
+# "справжніх" записів модуля.
+MODULE_NAMES: dict[float, str] = {
+    2: "level_engine", 3: "pattern_classifier", 4: "confirmation",
+    5: "entry_planner", 6: "stop_engine", 7: "trade_lifecycle",
+    8: "probability", 9: "trade_manager", 9.5: "portfolio_risk",
+    10: "decision_engine", 12: "session_filter",
+}
+
 
 @dataclass
 class Check:
@@ -75,3 +85,26 @@ class PipelineLogger:
         with self._lock:
             with open(self._file_for(now), "a", encoding="utf-8") as f:
                 f.write(line + "\n")
+
+    def skip(
+        self, symbol: str, tf: str, bar_time: str, module: int | float, reason: str,
+        module_name: str | None = None, next_module: int | float | None = None,
+        checks: list[Check] | None = None, extra: dict[str, Any] | None = None,
+    ) -> None:
+        """Запис `result: "skipped"` з причиною (п. 6.1: немає мовчазних дір).
+        module_name за замовчуванням береться з MODULE_NAMES."""
+        self.log(
+            symbol=symbol, tf=tf, bar_time=bar_time, module=module,
+            module_name=module_name or MODULE_NAMES.get(module, f"module_{module}"),
+            checks=checks or [], result="skipped", reason=reason,
+            next_module=next_module, extra=extra,
+        )
+
+    def skip_modules(
+        self, symbol: str, tf: str, bar_time: str, modules: list[int | float], reason: str,
+    ) -> None:
+        """Пише skipped для кількох модулів підряд — використовується, коли
+        попередній крок відхилив сигнал і наступні модулі не запускались."""
+        for m in modules:
+            self.skip(symbol, tf, bar_time, m, reason)
+

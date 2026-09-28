@@ -300,36 +300,40 @@ def update_on_new_h1_bar(
 
     active_rows = store.get_active_levels(symbol)
     paranormal_now = is_paranormal_bar(bars_history, new_index, paranormal_mult)
-    touched_any = False
+    touched: list[tuple[int, float, float]] = []   # (level_id, level_price, distance)
 
     for row in active_rows:
         level_price = row["price"]
         level_type = row["level_type"]
         extreme = bar.high if level_type == "resistance" else bar.low
         if abs(extreme - level_price) <= eps:
-            touched_any = True
+            touched.append((row["id"], level_price, abs(extreme - level_price)))
             new_strength = row["strength"] + w["touches"]
             store.update_level_touch(
                 row["id"], touches_delta=1, false_breakouts_delta=0,
                 strength=new_strength, last_touch_time=bar.bar_time_raw,
             )
-            if logger:
-                logger.log(
-                    symbol=symbol, tf="H1", bar_time=bar.bar_time_raw, module=2,
-                    module_name="level_engine",
-                    checks=[Check("touch_distance", abs(extreme - level_price), f"<= {eps}", True)],
-                    result="passed", next_module=3,
-                    extra={"level_id": row["id"], "level_price": level_price},
-                )
 
-    if not touched_any and logger:
-        logger.log(
-            symbol=symbol, tf="H1", bar_time=bar.bar_time_raw, module=2,
-            module_name="level_engine",
-            checks=[Check("touched_active_level", False, "any active level within eps", False)],
-            result="skipped", reason="new H1 bar touched no active level",
-            extra={"is_paranormal": paranormal_now},
-        )
+    if logger:
+        # п. 6.1: РІВНО ОДИН запис Модуля 2 на H1-бар, скільки б рівнів не зачепилось.
+        if touched:
+            logger.log(
+                symbol=symbol, tf="H1", bar_time=bar.bar_time_raw, module=2, module_name="level_engine",
+                checks=[
+                    Check("touched_levels_count", len(touched), ">= 1", True),
+                    Check("min_touch_distance", min(t[2] for t in touched), f"<= {eps}", True),
+                ],
+                result="passed", next_module=3,
+                extra={"level_ids": [t[0] for t in touched], "level_prices": [t[1] for t in touched],
+                       "is_paranormal": paranormal_now},
+            )
+        else:
+            logger.log(
+                symbol=symbol, tf="H1", bar_time=bar.bar_time_raw, module=2, module_name="level_engine",
+                checks=[Check("touched_active_level", False, "any active level within eps", False)],
+                result="skipped", reason="new H1 bar touched no active level",
+                extra={"is_paranormal": paranormal_now},
+            )
 
     _apply_pruning(symbol, config, store, bar.bar_time_raw)
 

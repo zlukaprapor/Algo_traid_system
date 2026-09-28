@@ -46,14 +46,17 @@ from typing import Optional
 from config.symbol_configs import AppConfig
 from data.loader import Bar
 from decision import entry_planner, portfolio_risk, trade_lifecycle, trade_manager
-from decision.stop_engine import check_atr_suitability, check_gas_tank, compute_stop, is_new_local_extreme
-from execution.decision_engine import Order, evaluate_signal
-from filters.session_filter import is_session_blocked
+from decision.stop_engine import (
+    check_atr_suitability, check_gas_tank, compute_stop, is_new_local_extreme, log_stop_evaluation,
+)
+from execution.decision_engine import Order, evaluate_signal_and_log
+from filters.session_filter import is_session_blocked_and_log
 from levels import level_engine
-from scoring.probability import compute_probability
+from scoring.probability import compute_probability_and_log
 from signals import pattern_classifier
-from signals.confirmation import compute_adr, confirm_signal
+from signals.confirmation import compute_adr, confirm_and_log
 from state.store import StateStore
+from utils.pipeline_log import Check, PipelineLogger
 
 
 @dataclass(frozen=True)
@@ -178,17 +181,32 @@ def _simulate_trade_outcome(
     return None, len(m15_bars) - 1
 
 
+# Модулі, що йдуть після Модуля 4 у пайплайні (п. 7/19.3: ...->8->9->9.5->12->10).
+# Якщо попередній крок відхилив сигнал, решта пишуть `skipped` — журнал не має "мовчазних дір" (п. 6.1).
+_DOWNSTREAM_AFTER_CONFIRMATION = [5, 6, 7, 8, 9, 9.5, 12, 10]
+_DOWNSTREAM_AFTER_PLANNING = [9, 9.5, 12, 10]
+
+
 def _process_signal(
     winner: pattern_classifier.PatternCandidate, level_strength: float, j: int,
     symbol: str, h1_bars: list[Bar], h1_pointer: int, m15_bars: list[Bar],
     active_levels: list[pattern_classifier.ActiveLevel], config: AppConfig, store: StateStore,
+    logger: Optional[PipelineLogger] = None,
 ) -> tuple[Optional[ClosedTrade], str, int]:
     """Модулі 4->10 для одного вже tie-break-переможного кандидата.
-    Повертає (ClosedTrade|None, reason, blocked_until_index)."""
+    Повертає (ClosedTrade|None, reason, blocked_until_index).
+
+    Якщо передано `logger` — кожен модуль пише рівно один запис у
+    pipeline_*.jsonl (п. 6.1); модулі, до яких сигнал не дійшов, пишуть
+    `skipped` з причиною. Без logger поведінка не змінюється."""
+    bar_time = winner.bar_time
     reference_dt = m15_bars[j].bar_time_dt
     adr = compute_adr(h1_bars, reference_dt)
-    confirmation = confirm_signal(winner, m15_bars, adr, config)
+    confirmation = confirm_and_log(winner, m15_bars, h1_bars, config, symbol, logger, adr=adr)
     if confirmation.status == "pending":
+        if logger:
+            logger.skip_modules(symbol, "M15", bar_time, _DOWNSTREAM_AFTER_CONFIRMATION,
+                                "upstream_confirmation_pending")
         return None, "confirmation_pending_insufficient_data", j + 1
     confirmed = confirmation.status == "confirmed"
 
@@ -196,9 +214,10 @@ def _process_signal(
         entry_price=winner.level_price, level_price=winner.level_price,
         direction=winner.direction, config=config, symbol=symbol,
     )
-    plan = entry_planner.plan_entry_and_take_profit(
+    plan = entry_planner.plan_entry_and_log(
         level_price=winner.level_price, level_type=winner.level_type, direction=winner.direction,
         active_levels=active_levels, delta_sl=stop.delta_sl, config=config, symbol=symbol,
+        bar_time=bar_time, logger=logger,
     )
 
     h1_so_far = h1_bars[:h1_pointer]
@@ -209,25 +228,43 @@ def _process_signal(
     is_extreme = is_new_local_extreme(h1_so_far, len(h1_so_far) - 1, winner.direction, config, symbol) if h1_so_far else False
     gas_left, gas_ok = check_gas_tank(last_h1_close, day_open, atr_daily, is_extreme, config, symbol)
 
-    prob = compute_probability(
+    log_stop_evaluation(
+        logger, symbol, bar_time, winner.level_price, stop, plan.take_profit, atr_daily,
+        gas_left, gas_ok, gas_applicable=(winner.signal_type == "breakout"), config=config,
+    )
+
+    if plan.accepted:
+        trade_lifecycle.compute_deadline_and_log(bar_time, config, symbol, logger)
+    elif logger:
+        logger.skip(symbol, "M15", bar_time, 7, reason=f"upstream_rejected: entry_planner_{plan.reason}")
+
+    prob = compute_probability_and_log(
         level_strength=level_strength, impulse_strength=confirmation.impulse_strength,
         approach_bias=winner.approach_bias, signal_type=winner.signal_type,
         rr=plan.rr if plan.accepted else 0.0, config=config, symbol=symbol,
+        bar_time=bar_time, logger=logger,
     )
 
     if not atr_ok:
+        if logger:
+            logger.skip_modules(symbol, "M15", bar_time, _DOWNSTREAM_AFTER_PLANNING,
+                                "upstream_rejected: atr_unsuitable_instrument")
         return None, "atr_unsuitable_instrument", j + 1
     if not plan.accepted:
+        if logger:
+            logger.skip_modules(symbol, "M15", bar_time, _DOWNSTREAM_AFTER_PLANNING,
+                                f"upstream_rejected: entry_planner_{plan.reason}")
         return None, f"entry_planner_{plan.reason}", j + 1
 
-    daily_check = trade_manager.check_daily_limit(store, symbol, winner.bar_time, config)
-    portfolio_check = portfolio_risk.check_portfolio_limit(
-        [], symbol, winner.direction, daily_check.risk_pct_to_allocate, config,
+    daily_check = trade_manager.check_daily_limit_and_log(store, symbol, bar_time, config, logger)
+    portfolio_check = portfolio_risk.check_portfolio_limit_and_log(
+        [], symbol, winner.direction, daily_check.risk_pct_to_allocate, config, bar_time, logger,
     )
-    session_blocked = is_session_blocked(symbol, winner.bar_time, config)
+    session_blocked = is_session_blocked_and_log(symbol, bar_time, config, logger)
 
-    decision = evaluate_signal(
-        symbol=symbol, bar_time=winner.bar_time, direction=winner.direction,
+    decision = evaluate_signal_and_log(
+        logger, "M15",
+        symbol=symbol, bar_time=bar_time, direction=winner.direction,
         entry_price=plan.entry_price, stop_loss=stop.sl, take_profit=(plan.take_profit or 0.0),
         rr=plan.rr, signal_type=winner.signal_type,
         ml_probability=prob.ml_probability, tau=prob.tau, confirmed=confirmed,
@@ -253,6 +290,7 @@ def _process_signal(
 
 def run_backtest(
     symbol: str, h1_bars: list[Bar], m15_bars: list[Bar], config: AppConfig, store: StateStore,
+    logger: Optional[PipelineLogger] = None, log_idle_bars: bool = False,
 ) -> BacktestResult:
     """Головний цикл: одна причинна прохідка по M15, з H1-рівнями, що
     оновлюються суворо по мірі проходження H1-барів."""
@@ -275,7 +313,7 @@ def run_backtest(
         cur = m15_bars[j]
 
         while h1_pointer < len(h1_bars) and (h1_bars[h1_pointer].bar_time_dt + timedelta(hours=1)) <= cur.bar_time_dt:
-            level_engine.update_on_new_h1_bar(h1_bars[: h1_pointer + 1], symbol, config, store)
+            level_engine.update_on_new_h1_bar(h1_bars[: h1_pointer + 1], symbol, config, store, logger)
             h1_pointer += 1
 
         active_levels = [pattern_classifier.ActiveLevel.from_row(r) for r in store.get_active_levels(symbol)]
@@ -294,6 +332,10 @@ def run_backtest(
 
         group = pending_by_index.pop(j, None)
         if not group:
+            # На довгій історії запис "no_pattern" на кожен M15-бар — сотні тисяч рядків,
+            # тому в бектесті це opt-in (log_idle_bars); live-runner пише його завжди (п. 6.1).
+            if logger and log_idle_bars:
+                pattern_classifier.log_no_pattern(logger, symbol, "M15", cur.bar_time_raw, len(active_levels))
             continue
 
         if j < blocked_until_index:
@@ -306,12 +348,19 @@ def run_backtest(
             rejected_counts[tie_result.reason or "tie_break_lost"] += 1
 
         if not tie_result.accepted:
+            if logger and tie_result.reason:
+                logger.log(
+                    symbol=symbol, tf="M15", bar_time=group[0].bar_time, module=3, module_name="pattern_classifier",
+                    checks=[Check("competing_candidates", len(group), "<= 1 after tie-break", False)],
+                    result="rejected", reason=tie_result.reason,
+                )
             continue
 
         winner = tie_result.accepted[0]
+        pattern_classifier.log_pattern_winner(logger, symbol, "M15", winner, n_candidates=len(group))
         closed, reason, blocked_until_index = _process_signal(
             winner, level_strengths[winner.level_id], j, symbol, h1_bars, h1_pointer, m15_bars,
-            active_levels, config, store,
+            active_levels, config, store, logger,
         )
         if closed is not None:
             trades.append(closed)

@@ -29,9 +29,11 @@ f — не деталізована в ТЗ формула, лише перел�
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
 from config.symbol_configs import AppConfig
 from signals.pattern_classifier import ApproachBias, SignalType
+from utils.pipeline_log import Check, PipelineLogger
 
 REVERSAL_SIGNAL_TYPES = {"rebound", "false_breakout_1bar", "false_breakout_2bar", "false_breakout_nbar"}
 
@@ -105,3 +107,33 @@ def compute_probability(
             "approach_bias": c_approach, "rr_bonus": c_rr,
         },
     )
+
+
+def compute_probability_and_log(
+    level_strength: float, impulse_strength: float, approach_bias: ApproachBias,
+    signal_type: SignalType, rr: float, config: AppConfig, symbol: str, bar_time: str,
+    logger: Optional[PipelineLogger] = None,
+) -> ProbabilityResult:
+    """compute_probability() + рівно ОДИН запис Модуля 8 (п. 6.1): чотири
+    компоненти суми, підсумкові ml_probability і tau. Модуль 8 лише
+    оцінює (не відсікає) — тому result завжди passed; поріг приймає
+    DecisionEngine."""
+    prob = compute_probability(level_strength, impulse_strength, approach_bias, signal_type, rr, config, symbol)
+    if logger:
+        w = config.get("scoring", "weights")
+        c = prob.components
+        logger.log(
+            symbol=symbol, tf="M15", bar_time=bar_time, module=8, module_name="probability",
+            checks=[
+                Check("level_strength_component", c["level_strength"], f"weight {w['level_strength']}, in [0,1]", True),
+                Check("impulse_component", c["impulse_strength"], f"weight {w['impulse_strength']}, in [0,1]", True),
+                Check("approach_bias_component", c["approach_bias"], f"weight {w['approach_bias']}, in [0,1]", True),
+                Check("rr_bonus_component", c["rr_bonus"], f"weight {w['rr_bonus']}, in [0,1]", True),
+                Check("ml_probability", prob.ml_probability, "weighted sum in [0,1]", True),
+                Check("tau", prob.tau, "1/(1+sigma(L))", True),
+            ],
+            result="passed", next_module=9,
+            extra={"signal_type": signal_type, "approach_bias": approach_bias},
+        )
+    return prob
+

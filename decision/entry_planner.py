@@ -25,6 +25,7 @@ from typing import Optional
 from config.symbol_configs import AppConfig
 from decision.stop_engine import check_rr
 from signals.pattern_classifier import ActiveLevel
+from utils.pipeline_log import Check, PipelineLogger
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,7 @@ class EntryPlan:
     accepted: bool
     reason: str
     levels_tried: int
+    rr_first_candidate: float = 0.0   # RR до НАЙБЛИЖЧОГО протилежного рівня (для логу, п. 6.1)
 
 
 def _opposite_type(level_type: str) -> str:
@@ -64,18 +66,53 @@ def plan_entry_and_take_profit(
         return EntryPlan(
             entry_price=entry_price, take_profit=None, opposite_level=None,
             rr=0.0, accepted=False, reason="no_opposite_level_in_trade_direction", levels_tried=0,
+            rr_first_candidate=0.0,
         )
 
+    rr_first = 0.0
     for i, lv in enumerate(candidates):
         rr, ok = check_rr(entry_price, lv.price, delta_sl, config, symbol)
+        if i == 0:
+            rr_first = rr
         if ok:
             return EntryPlan(
                 entry_price=entry_price, take_profit=lv.price, opposite_level=lv,
                 rr=rr, accepted=True, reason="rr_ok", levels_tried=i + 1,
+                rr_first_candidate=rr_first,
             )
 
     last_rr, _ = check_rr(entry_price, candidates[-1].price, delta_sl, config, symbol)
     return EntryPlan(
         entry_price=entry_price, take_profit=None, opposite_level=None,
         rr=last_rr, accepted=False, reason="no_level_satisfies_rr_min", levels_tried=len(candidates),
+        rr_first_candidate=rr_first,
     )
+
+
+def plan_entry_and_log(
+    level_price: float, level_type: str, direction: int, active_levels: list[ActiveLevel],
+    delta_sl: float, config: AppConfig, symbol: str, bar_time: str,
+    logger: Optional[PipelineLogger] = None,
+) -> EntryPlan:
+    """plan_entry_and_take_profit() + рівно ОДИН запис Модуля 5 у pipeline_*.jsonl
+    (п. 6.1) незалежно від результату — навіть коли протилежного рівня немає."""
+    plan = plan_entry_and_take_profit(level_price, level_type, direction, active_levels, delta_sl, config, symbol)
+    if logger:
+        rr_min = config.risk_param(symbol, "rr_min")
+        found = plan.reason != "no_opposite_level_in_trade_direction"
+        logger.log(
+            symbol=symbol, tf="M15", bar_time=bar_time, module=5, module_name="entry_planner",
+            checks=[
+                Check("tp_level_found", found, "opposite-type level ahead in trade direction", found),
+                Check("rr_at_first_candidate", plan.rr_first_candidate, f">= {rr_min}",
+                      plan.rr_first_candidate >= rr_min),
+                Check("tp_iteration_count", plan.levels_tried, ">= 1 (levels tried until RR ok)",
+                      plan.levels_tried >= 1 and plan.accepted),
+            ],
+            result="passed" if plan.accepted else "rejected",
+            reason=None if plan.accepted else plan.reason,
+            next_module=6 if plan.accepted else None,
+            extra={"entry_price": plan.entry_price, "take_profit": plan.take_profit, "rr": plan.rr},
+        )
+    return plan
+

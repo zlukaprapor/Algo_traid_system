@@ -337,10 +337,43 @@ def classify_with_tie_break(
     for bar_time, group in by_bar_time.items():
         result = resolve_tie_break(group, level_strengths)
         accepted.extend(result.accepted)
-        if logger and result.reason:
-            logger.log(
-                symbol=symbol, tf=tf, bar_time=bar_time, module=3, module_name="pattern_classifier",
-                checks=[Check("competing_candidates", len(group), "<= 1 after tie-break", False)],
-                result="rejected", reason=result.reason,
-            )
+        if logger:
+            if result.reason:
+                logger.log(
+                    symbol=symbol, tf=tf, bar_time=bar_time, module=3, module_name="pattern_classifier",
+                    checks=[Check("competing_candidates", len(group), "<= 1 after tie-break", False)],
+                    result="rejected", reason=result.reason,
+                )
+            elif result.accepted:
+                log_pattern_winner(logger, symbol, tf, result.accepted[0], n_candidates=len(group))
     return accepted
+
+
+def log_pattern_winner(
+    logger: Optional[PipelineLogger], symbol: str, tf: str, winner: "PatternCandidate", n_candidates: int = 1,
+) -> None:
+    """Запис Модуля 3 для бару, на якому tie-break визначив переможця (п. 6.1)."""
+    if not logger:
+        return
+    logger.log(
+        symbol=symbol, tf=tf, bar_time=winner.bar_time, module=3, module_name="pattern_classifier",
+        checks=[
+            Check("competing_candidates", n_candidates, "<= 1 after tie-break", True),
+            Check("approach_bias", winner.approach_bias, "n/a (informational)", True),
+        ],
+        result="passed", next_module=4,
+        extra={"signal_type": winner.signal_type, "direction": winner.direction,
+               "level_price": winner.level_price, "level_id": winner.level_id},
+    )
+
+
+def log_no_pattern(logger: Optional[PipelineLogger], symbol: str, tf: str, bar_time: str, n_levels_checked: int) -> None:
+    """Запис Модуля 3 для бару без жодного кандидата — `skipped`, щоб у журналі
+    не було мовчазної діри (п. 6.1). Викликає runner/бектест на кожен M15-бар."""
+    if not logger:
+        return
+    logger.skip(
+        symbol, tf, bar_time, 3, reason="no_pattern_candidate_on_bar",
+        checks=[Check("pattern_candidates", 0, ">= 1", False)],
+        extra={"levels_checked": n_levels_checked},
+    )

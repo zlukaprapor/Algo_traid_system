@@ -90,10 +90,11 @@ def confirm_signal(
 
 def confirm_and_log(
     candidate: PatternCandidate, m15_bars: list[Bar], h1_bars: list[Bar], config: AppConfig,
-    symbol: str, logger: Optional[PipelineLogger] = None,
+    symbol: str, logger: Optional[PipelineLogger] = None, adr: Optional[float] = None,
 ) -> ConfirmationResult:
     reference_dt = m15_bars[candidate.signal_index].bar_time_dt
-    adr = compute_adr(h1_bars, reference_dt)
+    if adr is None:
+        adr = compute_adr(h1_bars, reference_dt)
     result = confirm_signal(candidate, m15_bars, adr, config)
 
     if logger:

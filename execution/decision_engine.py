@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from config.symbol_configs import AppConfig
+from utils.pipeline_log import Check, PipelineLogger
 
 BREAKOUT_SIGNAL_TYPE = "breakout"
 
@@ -102,3 +103,36 @@ def evaluate_signal(
         tau=tau, signal_type=signal_type, rr=rr,
     )
     return DecisionResult(accepted=True, reason="accepted", order=order, checks=checks)
+
+
+def evaluate_signal_and_log(logger: Optional[PipelineLogger] = None, tf: str = "M15", **kwargs) -> DecisionResult:
+    """evaluate_signal(**kwargs) + рівно ОДИН запис Модуля 10 (decision_engine)
+    (п. 6.1): усі 6 полів `_CHECK_ORDER` одразу — це серіалізований
+    DecisionResult.checks, а не окрема логіка. kwargs — ті самі аргументи, що
+    й в evaluate_signal()."""
+    result = evaluate_signal(**kwargs)
+    if logger:
+        symbol, signal_type = kwargs["symbol"], kwargs["signal_type"]
+        gas_applicable = signal_type == BREAKOUT_SIGNAL_TYPE
+        checks = [
+            Check(
+                name, result.checks[name],
+                "must be true" + (" (breakout only)" if name == "gas_tank" and not gas_applicable else ""),
+                result.checks[name],
+            )
+            for name in _CHECK_ORDER
+        ]
+        extra = {
+            "signal_type": signal_type, "direction": kwargs["direction"], "rr": kwargs["rr"],
+            "ml_probability": kwargs["ml_probability"], "tau": kwargs["tau"],
+            "entry_price": kwargs["entry_price"], "stop_loss": kwargs["stop_loss"],
+            "take_profit": kwargs["take_profit"], "accepted": result.accepted,
+        }
+        logger.log(
+            symbol=symbol, tf=tf, bar_time=kwargs["bar_time"], module=10, module_name="decision_engine",
+            checks=checks, result="passed" if result.accepted else "rejected",
+            reason=None if result.accepted else result.reason,
+            extra=extra,
+        )
+    return result
+

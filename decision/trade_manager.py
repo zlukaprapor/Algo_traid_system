@@ -20,9 +20,11 @@ Python лот не передає. Тут важливий лише R_trade як
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
 from config.symbol_configs import AppConfig
 from state.store import StateStore
+from utils.pipeline_log import Check, PipelineLogger
 
 
 def trading_day_from_bar_time(bar_time_raw: str) -> str:
@@ -79,6 +81,38 @@ def check_daily_limit(store: StateStore, symbol: str, bar_time_raw: str, config:
         return DailyLimitCheck(False, "daily_risk_budget_exceeded", 0.0, used_risk, trades_count, consecutive)
 
     return DailyLimitCheck(True, "ok", r_trade, used_risk, trades_count, consecutive)
+
+
+def check_daily_limit_and_log(
+    store: StateStore, symbol: str, bar_time_raw: str, config: AppConfig,
+    logger: Optional[PipelineLogger] = None,
+) -> DailyLimitCheck:
+    """check_daily_limit() + рівно ОДИН запис Модуля 9 (п. 6.1). Значення
+    береться з самого результату перевірки (не перечитується зі store вдруге —
+    інакше лог міг би розійтись з рішенням)."""
+    res = check_daily_limit(store, symbol, bar_time_raw, config)
+    if logger:
+        rho = daily_risk_pct(config)
+        r_trade = risk_per_trade_pct(config)
+        max_losses = config.get("money_management", "max_consecutive_losses")
+        max_trades = config.get("money_management", "trades_per_day")
+        logger.log(
+            symbol=symbol, tf="M15", bar_time=bar_time_raw, module=9, module_name="trade_manager",
+            checks=[
+                Check("daily_risk_used_pct", res.used_risk_pct, f"used + {r_trade:.6f} <= limit",
+                      res.used_risk_pct + r_trade <= rho + 1e-12),
+                Check("daily_risk_limit_pct", rho, "rho_day = mid(min, max)", True),
+                Check("trades_count", res.trades_count, f"< {max_trades}", res.trades_count < max_trades),
+                Check("consecutive_losses", res.consecutive_losses, f"< {max_losses}",
+                      res.consecutive_losses < max_losses),
+                Check("max_consecutive_losses", max_losses, "config limit", True),
+            ],
+            result="passed" if res.allowed else "rejected",
+            reason=None if res.allowed else res.reason,
+            next_module=9.5 if res.allowed else None,
+            extra={"risk_pct_to_allocate": res.risk_pct_to_allocate},
+        )
+    return res
 
 
 def record_trade_opened(store: StateStore, symbol: str, bar_time_raw: str, risk_pct: float) -> None:

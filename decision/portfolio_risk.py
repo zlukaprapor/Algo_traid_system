@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from config.symbol_configs import AppConfig
+from utils.pipeline_log import Check, PipelineLogger
 
 
 @dataclass(frozen=True)
@@ -79,3 +80,30 @@ def check_portfolio_limit(
     if group_risk <= max_group_risk:
         return PortfolioLimitCheck(True, "ok", group_name, group_risk)
     return PortfolioLimitCheck(False, "portfolio_group_risk_exceeded", group_name, group_risk)
+
+
+def check_portfolio_limit_and_log(
+    open_positions: list[OpenPosition], candidate_symbol: str, candidate_direction: int,
+    candidate_risk_pct: float, config: AppConfig, bar_time: str,
+    logger: Optional[PipelineLogger] = None,
+) -> PortfolioLimitCheck:
+    """check_portfolio_limit() + рівно ОДИН запис Модуля 9.5 (п. 6.1).
+    Символ поза кореляційними групами -> passed з reason not_in_correlation_group
+    (запис усе одно є — немає мовчазних дір)."""
+    res = check_portfolio_limit(open_positions, candidate_symbol, candidate_direction, candidate_risk_pct, config)
+    if logger:
+        max_group = config.get("portfolio_risk", "max_group_risk_pct")
+        in_group = res.group_name is not None
+        logger.log(
+            symbol=candidate_symbol, tf="M15", bar_time=bar_time, module=9.5, module_name="portfolio_risk",
+            checks=[
+                Check("correlation_group", res.group_name, "member of a configured group (else n/a)", True),
+                Check("group_risk_pct", res.group_risk_pct, f"<= {max_group}", (not in_group) or res.allowed),
+                Check("max_group_risk_pct", max_group, "config limit", True),
+            ],
+            result="passed" if res.allowed else "rejected",
+            reason=res.reason if (not res.allowed or not in_group) else None,
+            next_module=12 if res.allowed else None,
+        )
+    return res
+

@@ -167,19 +167,58 @@ pytest -q
 `AVG_BAR_SIZE_WINDOW=20`, `HISTORICAL_REPEAT_SPAN_DAYS=180`,
 `MIRROR_TOLERANCE_EPS_MULT=2.0` — у ТЗ ці константи не задані явно.
 
+## ✅ Етап 1 — наскрізне логування (§6) — готово
+
+Кожен модуль пише **рівно один запис на виклик** у `logs/pipeline_{date}.jsonl`
+через `PipelineLogger` (п. 6.1), незалежно від результату. Логування — opt-in:
+без `logger` усі функції поводяться як раніше.
+
+| Модуль | Функція з логом | Ключові `checks` |
+|---|---|---|
+| 2 | `level_engine.update_on_new_h1_bar(..., logger)` | `touched_levels_count`, `min_touch_distance` (один запис на H1-бар) |
+| 3 | `classify_with_tie_break`, `log_pattern_winner`, `log_no_pattern` | `competing_candidates`, `approach_bias` |
+| 4 | `confirm_and_log` | `adr`, `impulse_strength` |
+| 5 | `entry_planner.plan_entry_and_log` | `tp_level_found`, `rr_at_first_candidate`, `tp_iteration_count` |
+| 6 | `stop_engine.log_stop_evaluation` | `sl_calc`, `sl_tech`, `sl_tech_within_1_2x_calc`, `rr`, `rr_min_check`, `atr_daily_min_ratio`, `gas_tank_ok` |
+| 7 | `trade_lifecycle.compute_deadline_and_log` | `deadline_bar_time`, `bars_remaining` |
+| 8 | `probability.compute_probability_and_log` | 4 компоненти, `ml_probability`, `tau` |
+| 9 | `trade_manager.check_daily_limit_and_log` | `daily_risk_used_pct`, `daily_risk_limit_pct`, `trades_count`, `consecutive_losses`, `max_consecutive_losses` |
+| 9.5 | `portfolio_risk.check_portfolio_limit_and_log` | `correlation_group`, `group_risk_pct`, `max_group_risk_pct` |
+| 12 | `session_filter.is_session_blocked_and_log` | `session_block_window` (`skipped` при блокуванні) |
+| 10 | `decision_engine.evaluate_signal_and_log` | усі 6 гейтів `_CHECK_ORDER` |
+| 10 | `broker.submit_order(..., logger)` / `reconcile_pending_acks(..., logger)` | подія `submit_order`; подія `order_ack` (`executed` / `presumed_rejected_by_ea`) |
+
+**Немає мовчазних дір.** У `backtest/engine.py::_process_signal` (єдиний
+оркестратор до етапу 2) сигнал, відхилений на кроці N, лишає `skipped` з
+`reason: upstream_rejected: ...` у всіх модулях, до яких не дійшов, — ланцюжок
+за ключем `bar_time + symbol` завжди повний (п. 6.2). Один сигнал → рівно
+11 записів по модулях 2, 3, 4, 5, 6, 7, 8, 9, 9.5, 10 (decision_engine), 12
+(`tests/test_pipeline_logging.py::test_dod_one_signal_...`). Записи `broker`
+— окремі події після рішення (submit / ack), тому в цей підрахунок не входять.
+
+**Що НЕ логується навмисно:** стан `pending` у `reconcile_pending_acks` (нічого не
+змінилось; цикл кожні кілька секунд засмічував би журнал) і "порожні" M15-бари
+в бектесті (`run_backtest(..., log_idle_bars=False)` за замовчуванням —
+сотні тисяч рядків на історії). Live-runner (етап 2) має викликати
+`log_no_pattern()` на кожен M15-бар без кандидата.
+
+**Звіти:**
+- `python -m utils.summary_report --summary 2026-09-17` → `logs/summary_2026-09-17.md`
+  (§6.3: по модулях — записів/passed/rejected/skipped, топ-3 причини відмов, прийняті накази).
+- `python -m utils.slippage_report --date 2026-09-17` → `logs/slippage_2026-09-17.md` (§6.4).
+- Обидва працюють на порожньому дні (0 угод) без падіння.
+
+**Відкрите питання (слідж).** Контракт EA не передає ціну виконання
+(`_status.json`: лише `ticket`/`opened_at`). Тому: якщо в `_status.json` з'явиться
+`open_price`, `reconcile_pending_acks` запише його як `fill_price`, і звіт порахує
+слідж у пунктах; доти слідж = `n/a`, а частота впирання в поріг дрейфу оцінюється
+**проксі** (|close M15-бару сигналу − entry_price| проти
+`execution.max_entry_drift_points`, дзеркало `InpMaxEntryDriftPoints`). Рекомендація
+для `.mq5`: додати `open_price` і `last_reject_reason` у `_status.json`.
+
+Тести: 161 (137 попередніх + 24 нових у `tests/test_pipeline_logging.py`).
+
 ## ⏭️ Наступні кроки
 
-Усі 12 модулів з таблиці архітектури (п. 3 ТЗ) реалізовано й
-покриті тестами (137 тестів). Лишається технічний монтаж, не нова
-логіка:
-- Зв'язати вотчер (`data/watcher.py`, механізм є) у live-цикл через
-  `main.py` з per-symbol threading (п. 19.3).
-- Логер (`utils/pipeline_log.py`) підключений лише в Модулі 2 —
-  доробити виклики у Модулях 3–10, коли `main.py`/`backtest/engine.py`
-  з'єднає їх у єдиний пайплайн на бар; додати `summary_*.md` (6.3) і
-  `slippage_*.md` (6.4).
-- Дашборд (Streamlit, п. 8 ТЗ).
-- Калібрування на реальній історії EURUSD з 2000 року (п. 13) — саме
-  заради цього й існує Модуль 11: прогнати всі позначені
-  `[Інженерне рішення]` константи через реальний PnL і замінити
-  дефолти-навмання на каліброваними значеннями.
+Див. `ТЗ_Gerchik_Signal_Engine_Продовження_Етапи.md`. Етап 1 готовий; далі —
+етап 2 (`main.py` + `execution/runner.py`), потім 3–7 за зведеною таблицею ТЗ.

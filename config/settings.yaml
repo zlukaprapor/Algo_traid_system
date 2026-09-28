@@ -65,6 +65,7 @@ sessions:                       # п. 14 [Архітектурне рішенн�
 
 execution:
   order_ack_timeout_min: 5      # п. 4.1 — скільки чекати position_open у status.json
+  max_entry_drift_points: 150   # дзеркало InpMaxEntryDriftPoints в EA (п. 0); лише для slippage-звіту (п. 6.4)
 
 trade_lifecycle:
   # Модуль 7 — дедлайн угоди за max_bars (п. 3, таблиця модулів). Точне

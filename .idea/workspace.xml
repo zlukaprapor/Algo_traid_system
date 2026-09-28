@@ -1,27 +1,129 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="ALL" />
+  </component>
   <component name="ChangeListManager">
-    <list default="true" id="89b5ace1-1996-4dc6-a37a-a1ac949dfa5f" name="Changes" comment="" />
+    <list default="true" id="89b5ace1-1996-4dc6-a37a-a1ac949dfa5f" name="Changes" comment="init commit">
+      <change afterPath="$PROJECT_DIR$/tests/test_pipeline_logging.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/tz/ТЗ_Gerchik_Signal_Engine_Продовження_Етапи.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/tz/Технічне_завдання_Gerchik_Signal_Engine.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/tz/герчик.pdf" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/utils/slippage_report.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/utils/summary_report.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backtest/engine.py" beforeDir="false" afterPath="$PROJECT_DIR$/backtest/engine.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/config/settings.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/config/settings.yaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/decision/entry_planner.py" beforeDir="false" afterPath="$PROJECT_DIR$/decision/entry_planner.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/decision/portfolio_risk.py" beforeDir="false" afterPath="$PROJECT_DIR$/decision/portfolio_risk.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/decision/stop_engine.py" beforeDir="false" afterPath="$PROJECT_DIR$/decision/stop_engine.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/decision/trade_lifecycle.py" beforeDir="false" afterPath="$PROJECT_DIR$/decision/trade_lifecycle.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/decision/trade_manager.py" beforeDir="false" afterPath="$PROJECT_DIR$/decision/trade_manager.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/execution/broker.py" beforeDir="false" afterPath="$PROJECT_DIR$/execution/broker.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/execution/decision_engine.py" beforeDir="false" afterPath="$PROJECT_DIR$/execution/decision_engine.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/filters/session_filter.py" beforeDir="false" afterPath="$PROJECT_DIR$/filters/session_filter.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/levels/level_engine.py" beforeDir="false" afterPath="$PROJECT_DIR$/levels/level_engine.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/requirements.txt" beforeDir="false" afterPath="$PROJECT_DIR$/requirements.txt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scoring/probability.py" beforeDir="false" afterPath="$PROJECT_DIR$/scoring/probability.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/signals/confirmation.py" beforeDir="false" afterPath="$PROJECT_DIR$/signals/confirmation.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/signals/pattern_classifier.py" beforeDir="false" afterPath="$PROJECT_DIR$/signals/pattern_classifier.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/utils/pipeline_log.py" beforeDir="false" afterPath="$PROJECT_DIR$/utils/pipeline_log.py" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
     <option name="LAST_RESOLUTION" value="IGNORE" />
   </component>
   <component name="EmbeddingIndexingInfo">
+    <option name="cachedIndexableFilesCount" value="8" />
     <option name="fileBasedEmbeddingIndicesEnabled" value="true" />
   </component>
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
   </component>
+  <component name="GitHubPullRequestSearchHistory"><![CDATA[{
+  "lastFilter": {
+    "state": "OPEN",
+    "assignee": "zlukaprapor"
+  }
+}]]></component>
+  <component name="GithubPullRequestsUISettings"><![CDATA[{
+  "selectedUrlAndAccountId": {
+    "url": "https://github.com/zlukaprapor/Algo_traid_system.git",
+    "accountId": "27f5b208-b12f-461d-b9e8-d65ce60a7c95"
+  }
+}]]></component>
   <component name="McpProjectServerCommands">
     <commands />
     <urls />
+  </component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="1.0000000764981447" />
+      <entry key="MS500" value="1.0377490739387674" />
+      <entry key="S2" value="1.5237187365345186" />
+      <entry key="S5" value="2.554235718086566" />
+      <entry key="S10" value="4.172824411997173" />
+      <entry key="S30" value="7.106379433245656" />
+      <entry key="S60" value="8.375371972881897" />
+      <entry key="M2" value="9.143442964933293" />
+      <entry key="M5" value="9.99437578735772" />
+      <entry key="M10" value="11.146633925869269" />
+      <entry key="M15" value="11.944574800753166" />
+      <entry key="M30" value="13.15307786424121" />
+      <entry key="H1" value="13.978223918697699" />
+      <entry key="H2" value="14.46174754177847" />
+      <entry key="H4" value="14.723649877801902" />
+      <entry key="D1" value="14.952904087997222" />
+      <entry key="W1" value="14.993246144203846" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="2.0719825615717194E-125" />
+      <entry key="MS500" value="1.1568504482272157E-25" />
+      <entry key="S2" value="5.832024030489271E-7" />
+      <entry key="S5" value="0.0032086897128272376" />
+      <entry key="S10" value="0.056645297358450114" />
+      <entry key="S30" value="0.38405016289498284" />
+      <entry key="S60" value="0.619717809083282" />
+      <entry key="M2" value="0.78722157559564" />
+      <entry key="M5" value="0.9087382225815358" />
+      <entry key="M10" value="0.9532776209381693" />
+      <entry key="M15" value="0.9686040154365856" />
+      <entry key="M30" value="0.9841768212250205" />
+      <entry key="H1" value="0.9920568639070141" />
+      <entry key="H2" value="0.9960205137982924" />
+      <entry key="H4" value="0.9980082734117449" />
+      <entry key="D1" value="0.9996677697484787" />
+      <entry key="W1" value="0.9999525317763344" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="0.013602352580006817" />
+      <entry key="MS500" value="0.4311595342597043" />
+      <entry key="S2" value="1.1727217950255397" />
+      <entry key="S5" value="2.308515989079696" />
+      <entry key="S10" value="4.011626535316525" />
+      <entry key="S30" value="7.333356793525269" />
+      <entry key="S60" value="8.892681185281054" />
+      <entry key="M2" value="9.871526588132056" />
+      <entry key="M5" value="10.87722232207866" />
+      <entry key="M10" value="12.086550817129401" />
+      <entry key="M15" value="12.904173359254093" />
+      <entry key="M30" value="14.132700350351929" />
+      <entry key="H1" value="14.967990101449507" />
+      <entry key="H2" value="15.456619242318693" />
+      <entry key="H4" value="15.72108286327152" />
+      <entry key="D1" value="15.952475852831697" />
+      <entry key="W1" value="15.993184957949804" />
+    </decayedShown>
   </component>
   <component name="ProjectColorInfo"><![CDATA[{
   "associatedIndex": 8,
   "fromUser": false
 }]]></component>
   <component name="ProjectId" id="3Jwb4Ltw0jb1Q9L4NaHEV7EDYUp" />
+  <component name="ProjectLevelVcsManager">
+    <ConfirmationsSetting value="2" id="Add" />
+  </component>
   <component name="ProjectViewState">
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
@@ -31,15 +133,37 @@
     "ModuleVcsDetector.initialDetectionPerformed": "true",
     "RunOnceActivity.MCP Project settings loaded": "true",
     "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.git.unshallow": "true",
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "codeWithMe.voiceChat.enabledByDefault": "false",
     "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
     "git-widget-placeholder": "master",
     "junie.onboarding.icon.badge.shown": "true",
+    "last_opened_file_path": "/home/otk/Downloads/engine.py",
+    "node.js.detected.package.eslint": "true",
+    "node.js.detected.package.jshint": "true",
+    "node.js.detected.package.tslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.jshint": "",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
     "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
-    "to.speed.mode.migration.done": "true"
+    "to.speed.mode.migration.done": "true",
+    "two.files.diff.last.used.file": "/home/otk/Downloads/engine.py"
   }
 }]]></component>
+  <component name="RecentsManager">
+    <key name="CopyFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$" />
+    </key>
+    <key name="MoveFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/utils" />
+      <recent name="$PROJECT_DIR$" />
+      <recent name="$PROJECT_DIR$/tests" />
+      <recent name="$PROJECT_DIR$/signals" />
+      <recent name="$PROJECT_DIR$/scoring" />
+    </key>
+  </component>
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
@@ -55,11 +179,24 @@
       <option name="number" value="Default" />
       <option name="presentableId" value="Default" />
       <updated>1790574885345</updated>
-      <workItem from="1790574886407" duration="1000" />
+      <workItem from="1790574886407" duration="2838000" />
     </task>
+    <task id="LOCAL-00001" summary="init commit">
+      <option name="closed" value="true" />
+      <created>1790575124380</created>
+      <option name="number" value="00001" />
+      <option name="presentableId" value="LOCAL-00001" />
+      <option name="project" value="LOCAL" />
+      <updated>1790575124380</updated>
+    </task>
+    <option name="localTasksCounter" value="2" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
     <option name="version" value="3" />
+  </component>
+  <component name="VcsManagerConfiguration">
+    <MESSAGE value="init commit" />
+    <option name="LAST_COMMIT_MESSAGE" value="init commit" />
   </component>
 </project>

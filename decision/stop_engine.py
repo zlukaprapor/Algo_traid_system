@@ -22,6 +22,7 @@ from typing import Literal, Optional
 
 from config.symbol_configs import AppConfig
 from data.loader import Bar
+from utils.pipeline_log import Check, PipelineLogger
 
 
 @dataclass(frozen=True)
@@ -130,3 +131,62 @@ def is_new_local_extreme(bars: list[Bar], i: int, direction: int, config: AppCon
         return False
     closes = [b.close for b in window]
     return bars[i].close >= max(closes) if direction > 0 else bars[i].close <= min(closes)
+
+
+def log_stop_evaluation(
+    logger: Optional[PipelineLogger], symbol: str, bar_time: str, entry_price: float,
+    stop: StopResult, take_profit: Optional[float], atr_daily: float,
+    gas_left: float, gas_ok: bool, gas_applicable: bool, config: AppConfig,
+) -> tuple[float, bool]:
+    """Рівно ОДИН запис Модуля 6 (п. 6.1) з усіма перевірками stop_engine:
+    sl_calc, sl_tech, sl_tech_within_1_2x_calc, rr, rr_min_check (11.7.4 —
+    рядок passed:false коли RR<3), atr_daily_min_ratio (11.6), gas_tank_ok.
+
+    Викликається ПІСЛЯ entry_planner (TP потрібен для RR) — порядок у
+    пайплайні: compute_stop -> plan_entry -> цей лог. Повертає (rr, rr_ok),
+    щоб викликач не рахував RR вдруге. Якщо logger=None — лише повертає
+    RR-результат, нічого не пише."""
+    rr_min = config.risk_param(symbol, "rr_min")
+    max_over = config.risk_param(symbol, "sl_tech_max_over_calc")
+    min_ratio = config.risk_param(symbol, "atr_to_stop_min_ratio")
+
+    if take_profit is not None:
+        rr, rr_ok = check_rr(entry_price, take_profit, stop.delta_sl, config, symbol)
+        rr_computable = stop.delta_sl > 0
+    else:
+        rr, rr_ok, rr_computable = 0.0, False, False
+
+    atr_ok = check_atr_suitability(atr_daily, stop.delta_sl, config, symbol)
+    tech_within = stop.delta_tech <= max_over * stop.delta_calc
+    gas_check_passed = gas_ok or not gas_applicable
+
+    if logger:
+        checks = [
+            Check("sl_calc", stop.delta_calc, "k_sl * P_entry (delta_calc)", stop.delta_calc > 0),
+            Check("sl_tech", stop.delta_tech, "|P_entry - SL_tech| (delta_tech)", stop.delta_tech > 0),
+            Check("sl_tech_within_1_2x_calc", tech_within, f"delta_tech <= {max_over} * delta_calc", tech_within),
+            Check("rr", rr, "|TP - P_entry| / delta_SL", rr_computable),
+            Check("rr_min_check", rr, f">= {rr_min}", rr_ok),
+            Check("atr_daily_min_ratio", atr_daily / stop.delta_sl if stop.delta_sl > 0 else 0.0,
+                  f">= {min_ratio}", atr_ok),
+            Check("gas_tank_ok", gas_ok,
+                  "gas_left >= threshold OR new local extreme" + ("" if gas_applicable else " (n/a: non-breakout)"),
+                  gas_check_passed),
+        ]
+        if not rr_ok:
+            reason = "no_take_profit_level" if take_profit is None else "rr_below_min"
+        elif not atr_ok:
+            reason = "atr_daily_below_min_ratio"
+        elif not gas_check_passed:
+            reason = "gas_tank_exhausted"
+        else:
+            reason = None
+        passed = reason is None
+        logger.log(
+            symbol=symbol, tf="M15", bar_time=bar_time, module=6, module_name="stop_engine",
+            checks=checks, result="passed" if passed else "rejected", reason=reason,
+            next_module=7 if passed else None,
+            extra={"sl": stop.sl, "delta_sl": stop.delta_sl, "sl_source": stop.source, "gas_left": gas_left},
+        )
+    return rr, rr_ok
+
