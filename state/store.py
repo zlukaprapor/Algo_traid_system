@@ -140,6 +140,16 @@ class StateStore:
                 self._conn.execute("ROLLBACK;")
                 raise
 
+    @contextmanager
+    def critical_section(self) -> Iterator[None]:
+        """Міжсимвольний м'ютекс для блоку \"перевірити ліміт -> записати ордер ->
+        оновити лічильник\" (п. 19.3). Той самий RLock, що й у transaction(), тож
+        вкладені виклики store.add_daily_risk()/record_order_written() (кожен зі
+        своїм BEGIN IMMEDIATE) не блокуються, а от два символи одночасно цей
+        блок пройти не можуть."""
+        with self._write_lock:
+            yield
+
     # ---------------- daily_risk_counters ----------------
 
     def get_daily_risk(self, symbol: str, trading_day: str) -> tuple[float, int]:
@@ -251,6 +261,16 @@ class StateStore:
             )
             return cur.rowcount
 
+    def archive_all_levels(self, symbol: str) -> int:
+        """Ручний повний рескан (--rebuild-levels, п. 19.4): деактивує всі
+        поточні рівні символу перед build_levels_offline()."""
+        with self.transaction() as conn:
+            cur = conn.execute(
+                "UPDATE active_levels SET status='archived' WHERE symbol=? AND status='active'",
+                (symbol,),
+            )
+            return cur.rowcount
+
     def trim_excess_active_levels(self, symbol: str, max_count: int) -> int:
         """Пруннінг за лімітом кількості (п. 11.1.4): якщо активних рівнів
         більше max_active_levels_per_symbol — архівує найслабші за σ(L)
@@ -322,6 +342,17 @@ class StateStore:
                 (status, ticket, _utcnow_iso(), symbol, bar_time),
             )
 
+    def get_order_ack(self, symbol: str, bar_time: str) -> Optional[sqlite3.Row]:
+        return self._conn.execute(
+            "SELECT * FROM order_acks WHERE symbol=? AND bar_time=?", (symbol, bar_time)
+        ).fetchone()
+
+    def get_latest_executed_ack(self, symbol: str) -> Optional[sqlite3.Row]:
+        return self._conn.execute(
+            "SELECT * FROM order_acks WHERE symbol=? AND status='executed' "
+            "ORDER BY order_written_at DESC LIMIT 1", (symbol,),
+        ).fetchone()
+
     def get_pending_order_acks(self, symbol: str | None = None) -> list[sqlite3.Row]:
         if symbol:
             return self._conn.execute(
@@ -343,4 +374,10 @@ class StateStore:
             )
 
     def close(self) -> None:
-        self._conn.close()
+        """Graceful shutdown: дописує WAL у основний файл і закриває з'єднання."""
+        with self._write_lock:
+            try:
+                self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+            except sqlite3.Error:
+                pass
+            self._conn.close()

@@ -218,7 +218,56 @@ pytest -q
 
 Тести: 161 (137 попередніх + 24 нових у `tests/test_pipeline_logging.py`).
 
+## ✅ Етап 2 — `main.py` + `execution/runner.py` (§7, §19.3, §19.5) — код готовий, тести написані, НЕ запускались
+
+```bash
+python main.py --dry-run                 # без запису _order.csv (would_have_accepted у журнал)
+python main.py --symbol EURUSD           # один символ
+python main.py --rebuild-levels          # ручний повний рескан Модуля 2, далі звичайна робота
+MT5_FILES_DIR=/path/to/Files python main.py --dry-run     # або --files-dir
+```
+Пріоритет директорії: `--files-dir` > `MT5_FILES_DIR` > `paths.mt5_files_dir`.
+
+**Старт (§5):** `AppConfig.load()` -> `StateStore.instance()` + `config_version` у SQLite ->
+`recover_state()` -> рівні (з SQLite, або offline-побудова, якщо їх ще нема) -> лише потім потоки.
+**Потоки:** по одному `SymbolWorker` на символ (FileWatcher H1+M15) + один `ReconcileWorker`
+(`reconcile_pending_acks` кожні `execution.reconcile_interval_sec`, за замовчуванням 5 с, і
+відстеження закриття позицій по `_status.json`).
+**Shutdown:** SIGINT/SIGTERM лише виставляють `stop_event` — поточний бар дообробляється
+(включно з `write_order_csv -> ack -> лічильник`), далі `wal_checkpoint(TRUNCATE)` і `store.close()`.
+
+**Live vs бектест (задокументовані [Інженерні рішення]):**
+- Підтвердження (Модуль 4) потребує `confirmation_window_bars` барів ПІСЛЯ сигналу, тому переможець
+  tie-break чекає в черзі `_awaiting` (лише в пам'яті — при рестарті ці кандидати губляться, наказ
+  не з'являється). Фінальні записи Модулів 4→10 пишуться під `bar_time` сигналу (§6.2).
+- Дотиковий бар перевіряється на j=i і j=i+1; `false_breakout_nbar` (n≤5) ловиться перевіркою
+  старіших барів, що вже за рівнем (гілка без побічних ефектів у `rebound_progress`).
+- Одна позиція на символ (як у бектесті): `PositionBook` + pending `order_acks`.
+- `--dry-run`: `_order.csv` не пишеться, лічильники ризику не змінюються; позицію імітує
+  `PositionBook` із дедлайном Модуля 7.
+- Критична секція "перевірити ліміт → записати наказ → лічильник" — `StateStore.critical_section()`
+  (той самий RLock, що й `transaction()`).
+- Виняток в обробці бару не валить процес: ERROR у лог + запис `module=1 / runner` у журнал +
+  лічильник повторних невдач (`watcher.invalid_row_fail_after`).
+- Watcher-засів: на старті вотчер отримує останні бари з CSV, тож стартовий бар не обробляється як
+  новий; бари, що прийшли, поки процес був вимкнений, пропускаються (рівні лікує `--rebuild-levels`).
+
+**Відкриті питання:**
+- Результат угоди (win/loss) для `consecutive_losses` береться з ОПЦІЙНИХ полів `_status.json`
+  (`last_trade_result` або `last_close_profit`). Поточний контракт EA їх не має — без розширення
+  `.mq5` закриття позиції лише знімає її з реєстру, результат не записується (WARNING).
+- У `_order.csv` іде `bar_time` бару СИГНАЛУ (як у бектесті), а наказ пишеться після вікна
+  підтвердження (≥ `confirmation_window_bars` M15-барів пізніше). Якщо `InpMaxDecisionAgeMin`
+  в EA менший за це вікно, EA відхилятиме наказ як застарілий — звірити значення в терміналі.
+- Ризик наказу, який EA відхилив (`presumed_rejected_by_ea`), з `daily_risk_counters` не повертається
+  (у `StateStore` немає операції зменшення) — консервативно.
+
+Нові методи `StateStore`: `critical_section()`, `archive_all_levels()`, `get_order_ack()`,
+`get_latest_executed_ack()`; `close()` тепер дописує WAL.
+Тести: `tests/test_runner.py` (послідовність викликів Модулів 3→10, dry-run, аварійний стоп,
+виняток у пайплайні, рестарт зі SQLite, осиротілий `_order.csv`, звірка закриття позиції).
+
 ## ⏭️ Наступні кроки
 
-Див. `ТЗ_Gerchik_Signal_Engine_Продовження_Етапи.md`. Етап 1 готовий; далі —
-етап 2 (`main.py` + `execution/runner.py`), потім 3–7 за зведеною таблицею ТЗ.
+Див. `ТЗ_Gerchik_Signal_Engine_Продовження_Етапи.md`. Етапи 1–2 готові; далі — етап 3 (дашборд),
+потім 4–7 за зведеною таблицею ТЗ.
