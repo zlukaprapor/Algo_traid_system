@@ -12,6 +12,7 @@ InpMaxEntryDriftPoints, InpBrokerGMTOffsetHours) — значення тут м�
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import os
 from dataclasses import dataclass
@@ -57,6 +58,22 @@ class AppConfig:
         raw = yaml.safe_load(text)
         file_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
         cfg = cls(raw, file_hash, path)
+        cfg._validate()
+        return cfg
+
+    def with_overrides(self, overrides: dict[tuple[str, ...], Any], version: str | None = None) -> "AppConfig":
+        """Нова незмінна копія конфіга з підміненими значеннями, напр.
+        {("scoring", "weights"): {...}}. Оригінал не чіпає — використовується
+        калібратором (п. 13.2), щоб перебирати ваги без запису на диск."""
+        raw = copy.deepcopy(self._raw)
+        for keys, value in overrides.items():
+            node = raw
+            for k in keys[:-1]:
+                node = node.setdefault(k, {})
+            node[keys[-1]] = copy.deepcopy(value)
+        if version is not None:
+            raw["version"] = version
+        cfg = AppConfig(raw, self.file_hash, self.source_path)
         cfg._validate()
         return cfg
 

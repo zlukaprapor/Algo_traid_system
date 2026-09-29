@@ -395,6 +395,20 @@ class StateStore:
                 (version, _utcnow_iso(), file_hash, note),
             )
 
+    def list_config_versions(self) -> list[sqlite3.Row]:
+        return self._conn.execute("SELECT * FROM config_versions ORDER BY created_at, version").fetchall()
+
+    def count_executed_acks_since(self, since_iso: Optional[str]) -> int:
+        """Скільки наказів отримали статус 'executed' після since_iso (UTC ISO).
+        Використовується калібратором для каденсу 'кожні N угод' (п. 13.2)."""
+        if since_iso:
+            row = self._conn.execute(
+                "SELECT COUNT(*) AS n FROM order_acks WHERE status='executed' AND resolved_at > ?", (since_iso,)
+            ).fetchone()
+        else:
+            row = self._conn.execute("SELECT COUNT(*) AS n FROM order_acks WHERE status='executed'").fetchone()
+        return int(row["n"])
+
     # ---------------- керування з дашборда (Етап 3, п. 8) ----------------
 
     def set_symbol_enabled(self, symbol: str, enabled: bool) -> None:

@@ -222,6 +222,14 @@ def get_control_state(db_path: Path, symbols: list[str]) -> ControlState:
     return st_
 
 
+def get_recalibration_flag(db_path: Path) -> tuple[bool, str]:
+    """Прапорець \"потребує перекалібрування\" (Етап 4, п. 13.2): ставить
+    `python -m backtest.calibrate --check-staleness`. Немає БД/ключа -> (False, \"\")."""
+    rows = _query(db_path, "SELECT key, value FROM runtime_flags WHERE key IN ('recalibration_needed', 'recalibration_reason')")
+    vals = {r["key"]: r["value"] for r in rows}
+    return vals.get("recalibration_needed") == "1", vals.get("recalibration_reason", "")
+
+
 # ---------------------------------------------------------------------------
 # Журнал рішень (pipeline_*.jsonl)
 # ---------------------------------------------------------------------------

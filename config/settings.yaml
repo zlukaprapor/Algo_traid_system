@@ -60,6 +60,29 @@ scoring:
   level_strength_norm_cap: 10.0
   rr_norm_cap: 10.0
 
+calibration:                    # п. 13.2 [Архітектурне рішення] — walk-forward калібрування (backtest/calibrate.py)
+  cadence_days: 30              # перекалібрувати не рідше, ніж раз на N днів ...
+  cadence_trades: 50            # ... або після N виконаних угод — що настане раніше
+  staleness_expectancy_min: 0.0 # поріг ковзного expectancy (в R на угоду); нижче -> прапорець "потребує перекалібрування"
+  staleness_window_trades: 30   # N останніх угод для ковзного expectancy/Sharpe
+  train_days: 365               # тренувальне вікно walk-forward
+  test_days: 90                 # наступний відрізок "поза вибіркою"
+  step_days: 90                 # крок зсуву вікна
+  warmup_days: 730              # скільки H1-історії перед вікном іде на побудову рівнів (= levels.max_age_days)
+  objective: expectancy         # expectancy | total_r | sharpe — для levels.strength_weights (впливають на набір угод)
+  min_train_trades: 20          # менше угод у тренувальному вікні -> ваги не змінюємо
+  min_oos_trades: 10            # менше угод поза вибіркою -> немає доказів покращення
+  scoring_keep_fraction: 0.5    # scoring.weights: мета = expectancy топ-частки угод за p̂ (p̂ ніде не є гейтом, тож PnL від нього не залежить)
+  scoring_grid_step: 0.1        # крок сітки для ваг Модуля 8 (сума завжди 1.0)
+  max_coordinate_passes: 2      # проходів покоординатного пошуку по levels.strength_weights
+  max_strength_evals: 40        # жорстка межа кількості бектестів на одне вікно (кожен — повний прогін)
+  require_oos_improvement: true # нові ваги приймаються лише якщо покращили метрику поза вибіркою
+  strength_grid:                # кандидати для кожної ваги; `touches` = 1.0 фіксована (якір масштабу σ(L))
+    false_breakouts: [0.5, 1.0, 1.5, 2.0, 3.0]
+    paranormal: [0.0, 0.5, 1.0, 2.0]
+    historical: [0.0, 0.5, 1.0]
+    mirror: [0.0, 0.5, 1.0]
+
 sessions:                       # п. 14 [Архітектурне рішення]
   GBPJPY: {block_windows: ["21:00-01:00"]}   # у часі брокера; азійська тонка ліквідність
 

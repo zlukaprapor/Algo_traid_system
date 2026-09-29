@@ -488,6 +488,10 @@ def page_risk(ctx: Ctx) -> None:
     log_days = da.list_log_days(ctx.logs_dir)
     df_log = _pipeline(str(ctx.logs_dir), tuple(log_days[:3])) if log_days else pd.DataFrame()
 
+    needs_recal, recal_reason = da.get_recalibration_flag(ctx.db_path)
+    if needs_recal:
+        st.warning(f"♻ Потребує перекалібрування ваг: {recal_reason}  (`python -m backtest.calibrate`)")
+
     st.subheader("Денний ризик і лічильники")
     days = da.list_trading_days(ctx.db_path)
     if not days:
@@ -595,6 +599,10 @@ def page_control(ctx: Ctx) -> None:
     store = get_writer_store(str(ctx.db_path))
     symbols = list(cfg.symbols)
     control = da.get_control_state(ctx.db_path, symbols)
+
+    needs_recal, recal_reason = da.get_recalibration_flag(ctx.db_path)
+    if needs_recal:
+        st.warning(f"♻ Потребує перекалібрування ваг: {recal_reason}  (`python -m backtest.calibrate`)")
 
     st.subheader("Аварійна зупинка")
     if control.emergency_stop:

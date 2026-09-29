@@ -75,6 +75,10 @@ class ClosedTrade:
     pnl_r: float
     ml_probability: float
     tau: float
+    # Входи Модуля 8 — щоб калібратор міг перерахувати p̂ під інші ваги без нового бектесту (п. 13.2).
+    level_strength: float = 0.0
+    impulse_strength: float = 0.0
+    approach_bias: str = "neutral"
 
 
 @dataclass
@@ -283,6 +287,10 @@ def _process_signal(
         m15_bars=m15_bars, start_index=j + 1, config=config,
     )
     if closed is not None:
+        closed = replace(
+            closed, level_strength=level_strength, impulse_strength=confirmation.impulse_strength,
+            approach_bias=winner.approach_bias,
+        )
         trade_manager.record_trade_result(store, symbol, "win" if closed.pnl_r > 0 else "loss")
         return closed, "accepted", last_index + 1
     return None, "still_open_at_data_end", len(m15_bars)

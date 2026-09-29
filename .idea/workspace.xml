@@ -4,14 +4,17 @@
     <option name="autoReloadType" value="ALL" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="89b5ace1-1996-4dc6-a37a-a1ac949dfa5f" name="Changes" comment="add main mod2">
-      <change afterPath="$PROJECT_DIR$/dashboard/__init__.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/dashboard/app.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/dashboard/data_access.py" afterDir="false" />
+    <list default="true" id="89b5ace1-1996-4dc6-a37a-a1ac949dfa5f" name="Changes" comment="add dash mod3">
+      <change afterPath="$PROJECT_DIR$/backtest/calibrate.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/fixtures/EURUSD_H1_sample.csv" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/tests/test_calibrate.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/execution/runner.py" beforeDir="false" afterPath="$PROJECT_DIR$/execution/runner.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/fixtures/EURUSD_H1_sample.csv" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/backtest/engine.py" beforeDir="false" afterPath="$PROJECT_DIR$/backtest/engine.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/config/settings.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/config/settings.yaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/config/symbol_configs.py" beforeDir="false" afterPath="$PROJECT_DIR$/config/symbol_configs.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/dashboard/app.py" beforeDir="false" afterPath="$PROJECT_DIR$/dashboard/app.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/dashboard/data_access.py" beforeDir="false" afterPath="$PROJECT_DIR$/dashboard/data_access.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/state/store.py" beforeDir="false" afterPath="$PROJECT_DIR$/state/store.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
@@ -25,91 +28,91 @@
     </colors>
   </component>
   <component name="EmbeddingIndexingInfo">
-    <option name="cachedIndexableFilesCount" value="8" />
+    <option name="cachedIndexableFilesCount" value="75" />
     <option name="fileBasedEmbeddingIndicesEnabled" value="true" />
   </component>
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
   </component>
-  <component name="GitHubPullRequestSearchHistory"><![CDATA[{
-  "lastFilter": {
-    "state": "OPEN",
-    "assignee": "zlukaprapor"
+  <component name="GitHubPullRequestSearchHistory">{
+  &quot;lastFilter&quot;: {
+    &quot;state&quot;: &quot;OPEN&quot;,
+    &quot;assignee&quot;: &quot;zlukaprapor&quot;
   }
-}]]></component>
-  <component name="GithubPullRequestsUISettings"><![CDATA[{
-  "selectedUrlAndAccountId": {
-    "url": "https://github.com/zlukaprapor/Algo_traid_system.git",
-    "accountId": "27f5b208-b12f-461d-b9e8-d65ce60a7c95"
+}</component>
+  <component name="GithubPullRequestsUISettings">{
+  &quot;selectedUrlAndAccountId&quot;: {
+    &quot;url&quot;: &quot;https://github.com/zlukaprapor/Algo_traid_system.git&quot;,
+    &quot;accountId&quot;: &quot;27f5b208-b12f-461d-b9e8-d65ce60a7c95&quot;
   }
-}]]></component>
+}</component>
   <component name="McpProjectServerCommands">
     <commands />
     <urls />
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.0" />
-      <entry key="MS500" value="1.0003694827390632" />
-      <entry key="S2" value="1.164633344168785" />
-      <entry key="S5" value="1.686020581648591" />
-      <entry key="S10" value="2.155588547865419" />
-      <entry key="S30" value="2.6606600159686105" />
-      <entry key="S60" value="2.8217418921226005" />
-      <entry key="M2" value="2.9086059517958196" />
-      <entry key="M5" value="2.966070259128027" />
-      <entry key="M10" value="3.131941550199101" />
-      <entry key="M15" value="3.622273050802609" />
-      <entry key="M30" value="6.187097549224783" />
-      <entry key="H1" value="10.771549723009754" />
-      <entry key="H2" value="15.385499565038904" />
-      <entry key="H4" value="18.71353798396818" />
-      <entry key="D1" value="22.207700165112044" />
-      <entry key="W1" value="22.884738344311387" />
+      <entry key="MS100" value="1.0000000000007918" />
+      <entry key="MS500" value="1.0038025233063652" />
+      <entry key="S2" value="1.2901994433868298" />
+      <entry key="S5" value="1.853945597860174" />
+      <entry key="S10" value="2.2870787509930306" />
+      <entry key="S30" value="2.7207060938760748" />
+      <entry key="S60" value="2.854290294063697" />
+      <entry key="M2" value="2.9255560662584372" />
+      <entry key="M5" value="2.969831220500829" />
+      <entry key="M10" value="2.984849930434306" />
+      <entry key="M15" value="2.989970419060725" />
+      <entry key="M30" value="3.0249843532199443" />
+      <entry key="H1" value="3.7481399640581556" />
+      <entry key="H2" value="7.060342856589665" />
+      <entry key="H4" value="12.614364930987312" />
+      <entry key="D1" value="22.874680927944496" />
+      <entry key="W1" value="25.524740024866016" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
       <entry key="MS500" value="0.0" />
       <entry key="S2" value="0.0" />
-      <entry key="S5" value="2.5113E-320" />
-      <entry key="S10" value="1.5847938447207168E-160" />
-      <entry key="S30" value="5.411582187196833E-54" />
-      <entry key="S60" value="2.3262807627620616E-27" />
-      <entry key="M2" value="4.823153286763815E-14" />
-      <entry key="M5" value="4.713379687359385E-6" />
-      <entry key="M10" value="0.0021710319406584933" />
-      <entry key="M15" value="0.016766566738080104" />
-      <entry key="M30" value="0.12948577813057355" />
-      <entry key="H1" value="0.3598413235449391" />
-      <entry key="H2" value="0.5998677550468426" />
-      <entry key="H4" value="0.7745113007870466" />
-      <entry key="D1" value="0.9583069249623024" />
-      <entry key="W1" value="0.9939345877109436" />
+      <entry key="S5" value="0.0" />
+      <entry key="S10" value="0.0" />
+      <entry key="S30" value="8.205866290459936E-193" />
+      <entry key="S60" value="9.058623676066881E-97" />
+      <entry key="M2" value="9.517680219500373E-49" />
+      <entry key="M5" value="6.186036007634092E-20" />
+      <entry key="M10" value="2.487174301820057E-10" />
+      <entry key="M15" value="3.9549179799615057E-7" />
+      <entry key="M30" value="6.288813862694228E-4" />
+      <entry key="H1" value="0.02507750757689892" />
+      <entry key="H2" value="0.15835879380981305" />
+      <entry key="H4" value="0.3979432042513268" />
+      <entry key="D1" value="0.8576370127030937" />
+      <entry key="W1" value="0.9782997234910165" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.9726549474122855" />
-      <entry key="MS500" value="0.9948376082350524" />
-      <entry key="S2" value="1.163019938117236" />
-      <entry key="S5" value="1.68508591248783" />
-      <entry key="S10" value="2.1549909746607234" />
-      <entry key="S30" value="2.6604141301326574" />
-      <entry key="S60" value="2.8216115029727997" />
-      <entry key="M2" value="2.908538749504886" />
-      <entry key="M5" value="2.9660474221561075" />
-      <entry key="M10" value="3.134067711722361" />
-      <entry key="M15" value="3.638873012917473" />
-      <entry key="M30" value="6.315976921770084" />
-      <entry key="H1" value="11.13055546157687" />
-      <entry key="H2" value="15.984672647577797" />
-      <entry key="H4" value="19.487601301605906" />
-      <entry key="D1" value="23.16591478120437" />
-      <entry key="W1" value="23.878659256533865" />
+      <entry key="MS100" value="0.9659363289256104" />
+      <entry key="MS500" value="0.9968687570532091" />
+      <entry key="S2" value="1.287980142038928" />
+      <entry key="S5" value="1.8526999423968316" />
+      <entry key="S10" value="2.286322991314676" />
+      <entry key="S30" value="2.720410503015355" />
+      <entry key="S60" value="2.854135821399543" />
+      <entry key="M2" value="2.925477052766389" />
+      <entry key="M5" value="2.969799173986663" />
+      <entry key="M10" value="2.9848338326499873" />
+      <entry key="M15" value="2.9899600618943474" />
+      <entry key="M30" value="3.025604906697046" />
+      <entry key="H1" value="3.7731565458627374" />
+      <entry key="H2" value="7.218516916885052" />
+      <entry key="H4" value="13.012077288140967" />
+      <entry key="D1" value="23.732235216490366" />
+      <entry key="W1" value="26.50302627194276" />
     </decayedShown>
   </component>
-  <component name="ProjectColorInfo"><![CDATA[{
-  "associatedIndex": 8,
-  "fromUser": false
-}]]></component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 8,
+  &quot;fromUser&quot;: false
+}</component>
   <component name="ProjectId" id="3Jwb4Ltw0jb1Q9L4NaHEV7EDYUp" />
   <component name="ProjectLevelVcsManager">
     <ConfirmationsSetting value="2" id="Add" />
@@ -121,6 +124,8 @@
   <component name="PropertiesComponent"><![CDATA[{
   "keyToString": {
     "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "Python tests.Python tests in test_calibrate.py.executor": "Run",
+    "Python tests.Python tests in test_loader.py.executor": "Run",
     "Python tests.Python tests in test_runner.py.executor": "Run",
     "RunOnceActivity.MCP Project settings loaded": "true",
     "RunOnceActivity.ShowReadmeOnStart": "true",
@@ -130,7 +135,7 @@
     "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
     "git-widget-placeholder": "master",
     "junie.onboarding.icon.badge.shown": "true",
-    "last_opened_file_path": "/home/otk/PycharmProjects/Algo_traid_system",
+    "last_opened_file_path": "/home/otk/PycharmProjects/Algo_traid_system/fixtures",
     "node.js.detected.package.eslint": "true",
     "node.js.detected.package.jshint": "true",
     "node.js.detected.package.tslint": "true",
@@ -141,24 +146,62 @@
     "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
     "to.speed.mode.migration.done": "true",
     "two.files.diff.last.used.file": "/home/otk/Downloads/gerchik_stage3/gerchik/main.py",
-    "two.files.diff.last.used.folder": "/home/otk/Downloads/gerchik_stage3/gerchik/utils"
+    "two.files.diff.last.used.folder": "/home/otk/Desktop/stage4_calibrate./state"
   }
 }]]></component>
   <component name="RecentsManager">
     <key name="CopyFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/fixtures" />
       <recent name="$PROJECT_DIR$" />
+      <recent name="$PROJECT_DIR$/tests" />
       <recent name="$PROJECT_DIR$/state" />
-      <recent name="$PROJECT_DIR$/execution" />
+      <recent name="$PROJECT_DIR$/dashboard" />
     </key>
     <key name="MoveFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/backtest" />
       <recent name="$PROJECT_DIR$/dashboard" />
       <recent name="$PROJECT_DIR$" />
       <recent name="$PROJECT_DIR$/tests" />
       <recent name="$PROJECT_DIR$/state" />
-      <recent name="$PROJECT_DIR$/execution" />
     </key>
   </component>
-  <component name="RunManager">
+  <component name="RunManager" selected="Python tests.Python tests in tests">
+    <configuration name="Python tests in test_calibrate.py" type="tests" factoryName="Autodetect" temporary="true" nameIsGenerated="true">
+      <module name="Algo_traid_system" />
+      <option name="ENV_FILES" value="" />
+      <option name="INTERPRETER_OPTIONS" value="" />
+      <option name="PARENT_ENVS" value="true" />
+      <option name="SDK_HOME" value="" />
+      <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+      <option name="IS_MODULE_SDK" value="true" />
+      <option name="ADD_CONTENT_ROOTS" value="true" />
+      <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="false" />
+      <EXTENSION ID="PythonCoverageRunConfigurationExtension" runner="coverage.py" />
+      <option name="RUN_TOOL" value="" />
+      <option name="_new_additionalArguments" value="&quot;&quot;" />
+      <option name="_new_target" value="&quot;$PROJECT_DIR$/tests/test_calibrate.py&quot;" />
+      <option name="_new_targetType" value="&quot;PATH&quot;" />
+      <method v="2" />
+    </configuration>
+    <configuration name="Python tests in test_loader.py" type="tests" factoryName="Autodetect" temporary="true" nameIsGenerated="true">
+      <module name="Algo_traid_system" />
+      <option name="ENV_FILES" value="" />
+      <option name="INTERPRETER_OPTIONS" value="" />
+      <option name="PARENT_ENVS" value="true" />
+      <option name="SDK_HOME" value="" />
+      <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+      <option name="IS_MODULE_SDK" value="true" />
+      <option name="ADD_CONTENT_ROOTS" value="true" />
+      <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="false" />
+      <EXTENSION ID="PythonCoverageRunConfigurationExtension" runner="coverage.py" />
+      <option name="RUN_TOOL" value="" />
+      <option name="_new_additionalArguments" value="&quot;&quot;" />
+      <option name="_new_target" value="&quot;$PROJECT_DIR$/tests/test_loader.py&quot;" />
+      <option name="_new_targetType" value="&quot;PATH&quot;" />
+      <method v="2" />
+    </configuration>
     <configuration name="Python tests in test_runner.py" type="tests" factoryName="Autodetect" temporary="true" nameIsGenerated="true">
       <module name="Algo_traid_system" />
       <option name="ENV_FILES" value="" />
@@ -177,8 +220,29 @@
       <option name="_new_targetType" value="&quot;PATH&quot;" />
       <method v="2" />
     </configuration>
+    <configuration name="Python tests in tests" type="tests" factoryName="Autodetect" temporary="true" nameIsGenerated="true">
+      <module name="Algo_traid_system" />
+      <option name="ENV_FILES" value="" />
+      <option name="INTERPRETER_OPTIONS" value="" />
+      <option name="PARENT_ENVS" value="true" />
+      <option name="SDK_HOME" value="" />
+      <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/tests" />
+      <option name="IS_MODULE_SDK" value="true" />
+      <option name="ADD_CONTENT_ROOTS" value="true" />
+      <option name="ADD_SOURCE_ROOTS" value="true" />
+      <option name="DEBUG_JUST_MY_CODE" value="false" />
+      <EXTENSION ID="PythonCoverageRunConfigurationExtension" runner="coverage.py" />
+      <option name="RUN_TOOL" value="" />
+      <option name="_new_additionalArguments" value="&quot;&quot;" />
+      <option name="_new_target" value="&quot;$PROJECT_DIR$/tests&quot;" />
+      <option name="_new_targetType" value="&quot;PATH&quot;" />
+      <method v="2" />
+    </configuration>
     <recent_temporary>
       <list>
+        <item itemvalue="Python tests.Python tests in tests" />
+        <item itemvalue="Python tests.Python tests in test_loader.py" />
+        <item itemvalue="Python tests.Python tests in test_calibrate.py" />
         <item itemvalue="Python tests.Python tests in test_runner.py" />
       </list>
     </recent_temporary>
@@ -198,7 +262,8 @@
       <option name="number" value="Default" />
       <option name="presentableId" value="Default" />
       <updated>1790574885345</updated>
-      <workItem from="1790574886407" duration="8774000" />
+      <workItem from="1790574886407" duration="8823000" />
+      <workItem from="1790668501936" duration="3426000" />
     </task>
     <task id="LOCAL-00001" summary="init commit">
       <option name="closed" value="true" />
@@ -224,7 +289,15 @@
       <option name="project" value="LOCAL" />
       <updated>1790581536802</updated>
     </task>
-    <option name="localTasksCounter" value="4" />
+    <task id="LOCAL-00004" summary="add dash mod3">
+      <option name="closed" value="true" />
+      <created>1790595359266</created>
+      <option name="number" value="00004" />
+      <option name="presentableId" value="LOCAL-00004" />
+      <option name="project" value="LOCAL" />
+      <updated>1790595359266</updated>
+    </task>
+    <option name="localTasksCounter" value="5" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -234,9 +307,10 @@
     <MESSAGE value="init commit" />
     <MESSAGE value="add log mod1" />
     <MESSAGE value="add main mod2" />
-    <option name="LAST_COMMIT_MESSAGE" value="add main mod2" />
+    <MESSAGE value="add dash mod3" />
+    <option name="LAST_COMMIT_MESSAGE" value="add dash mod3" />
   </component>
   <component name="com.intellij.coverage.CoverageDataManagerImpl">
-    <SUITE FILE_PATH="coverage/Algo_traid_system$.coverage" NAME=" Coverage Results" MODIFIED="1790581031064" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$" />
+    <SUITE FILE_PATH="coverage/Algo_traid_system$.coverage" NAME=" Coverage Results" MODIFIED="1790674576602" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$" />
   </component>
 </project>
