@@ -1,4 +1,4 @@
-version: "2026-09-20_v1"
+version: "2026-09-29_v1"
 
 paths:
   # п. 19.6 — єдине джерело істини для всіх 6 CSV і файлів _order.csv/_status.json
@@ -82,6 +82,11 @@ calibration:                    # п. 13.2 [Архітектурне рішен�
     paranormal: [0.0, 0.5, 1.0, 2.0]
     historical: [0.0, 0.5, 1.0]
     mirror: [0.0, 0.5, 1.0]
+
+gate:                           # п. 16 [Архітектурне рішення] — dry-run -> live gate (decision/live_gate.py)
+  min_dryrun_days: 30           # мінімум календарних днів у dry-run по символу (від першого запуску dry-run)
+  min_dryrun_trades: 20         # мінімум угод, що пройшли повний пайплайн (DecisionEngine.accepted) у dry-run
+  max_dryrun_drawdown_pct: 0.10 # максимальна просадка симульованої еквіті-кривої (частка: 0.10 = 10%)
 
 sessions:                       # п. 14 [Архітектурне рішення]
   GBPJPY: {block_windows: ["21:00-01:00"]}   # у часі брокера; азійська тонка ліквідність

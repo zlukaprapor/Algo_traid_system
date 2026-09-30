@@ -286,7 +286,7 @@ streamlit run dashboard/app.py        # з кореня проєкту
 - **Стоп-кнопка** = `runtime_flags.emergency_stop='1'`: нові сигнали не розглядаються (запис `skipped: symbol_disabled_or_emergency_stop`); відкриті позиції не закриваються. Зняття — з підтвердженням.
 - **Увімкнення/вимкнення символу** = `symbol_enabled` (немає рядка = увімкнено).
 - **Режим dry-run/live** = `symbol_mode`. `SymbolRunner._effective_dry_run()`: `--dry-run` процесу АБО `symbol_mode='dry_run'`. Дашборд може лише примусово знизити режим до dry-run або зняти власне обмеження; live-запис `_order.csv` без `--dry-run` лишається дефолтом `main.py`. Кнопка «Дозволити live» активна лише коли всі критерії gate виконані, і перевіряється ще раз під час запису.
-- **Gate (Етап 5) ще не написаний:** `load_gate_view()` fail-safe — якщо `decision/live_gate.py` відсутній/впав, live заблоковано з поясненням. Очікуваний контракт: `check_gate_criteria(symbol, config, store)` повертає об'єкт з `.criteria` (dict: назва → `bool` | `(bool, деталі)` | об'єкт з `.passed`) або dataclass/dict з булевими полями.
+- **Gate (Етап 5) — тепер написаний** (див. розділ «Етап 5» нижче). `load_gate_view()` лишається fail-safe: якщо `decision/live_gate.py` відсутній/впав, live заблоковано з поясненням.
 - Параметри `settings.yaml` — read-only з `config_version`, `sha256` та історією `config_versions`.
 
 **Відомі обмеження (задокументовано, не «виправлено»):**
@@ -337,7 +337,42 @@ python -m backtest.calibrate --check-due          # чи настав каден
 Тести: 204 проходять (+38 у `tests/test_calibrate.py`: метрики, вікна без lookahead, сітки, пошук, застарілість,
 каданс, запис версії, walk-forward на підміненому бектесті з прийняттям/відхиленням, CLI, смоук на справжньому рушії).
 
+## ✅ Етап 5 — Dry-run → Live gate (§16) — код і тести готові, на живому dry-run НЕ запускався
+
+`gate.*` у `settings.yaml` (`min_dryrun_days: 30`, `min_dryrun_trades: 20`, `max_dryrun_drawdown_pct: 0.10`;
+секція опційна, дефолти = ТЗ; значення валідуються в `AppConfig`). Нова `config_version` (`2026-09-29_v1`) — §15.
+
+`decision/live_gate.py::check_gate_criteria(symbol, config, store, now=None) -> GateStatus`
+(`.criteria` — три `Criterion(passed, detail, actual, required)`, `.all_passed`, `.blockers`):
+
+| Критерій | Як рахується |
+|---|---|
+| `min_dryrun_days` | ПОВНІ доби від `symbol_dryrun_state.started_at` (час першого запуску dry-run по символу; `INSERT OR IGNORE` — не скидається) |
+| `min_dryrun_trades` | угоди, що пройшли ВЕСЬ пайплайн у dry-run (`DecisionEngine.accepted`, запис у `dryrun_trades` на `_commit`), відкриті + закриті |
+| `max_dryrun_drawdown_pct` | макс. просадка складної еквіті-кривої `equity *= 1 + pnl_r * risk_pct` по ЗАКРИТИХ угодах; без закритих угод — **False** (fail-closed) |
+
+**Симуляція PnL:** `SymbolRunner._track_dryrun()` на кожному M15-барі викликає `settle_dryrun_trades()` — той самий
+`simulate_trade_outcome` (публічний аліас у `backtest/engine.py`), що й у бектесті (SL/TP/time_stop, песимістично
+при одночасному зачепленні), але на живому потоці. Симуляція стартує з бару ПІСЛЯ бару рішення (`decided_bar_time`),
+не після бару сигналу — інакше було б lookahead у вікно підтвердження. Закрита угода знімається з `PositionBook`
+(як у live це робить `ReconcileWorker`).
+
+**Дашборд:** «Керування» показує кожен критерій окремо з причиною; «▶ Дозволити live» активна лише коли всі три
+зелені, і gate перевіряється повторно на стороні запису (`_cb_mode`). Вмикає live все одно оператор.
+
+**Відомі обмеження (не «виправлено»):**
+- **`python main.py` без `--dry-run` і без рядка `symbol_mode` стартує в LIVE без перевірки gate** — gate керує лише
+  перемикачем дашборда. Це поведінка Етапу 2, не змінювалась.
+- Dry-run не рахує `daily_risk_counters`/`consecutive_losses` (спільні з live таблиці) — тому ліміти
+  `trades_per_day` і `max_consecutive_losses` у dry-run НЕ діють, і dry-run може приймати більше угод, ніж дозволив би live.
+- Вхід у симуляції — по `entry_price` одразу, без спреду/проковзування (як у бектесті); реальний slippage — лише `slippage_*.md`.
+- Черга `_awaiting` (кандидати, що чекають підтвердження) живе в пам'яті: рестарт губить їх, але вже записані
+  dry-run угоди й `started_at` живуть у SQLite і симуляція продовжується.
+
+Тести: 241 проходять (+31 у `tests/test_live_gate.py`, +3 інтеграційні в `tests/test_runner.py`; два тести
+`test_calibrate.py` більше не зашиті на конкретну версію конфіга).
+
 ## ⏭️ Наступні кроки
 
-Див. `ТЗ_Gerchik_Signal_Engine_Продовження_Етапи.md`. Етапи 1–4 готові (2–3 без прогону, 4 без прогону на реальній
-історії); далі — етап 5 (gate), потім 6–7 за зведеною таблицею ТЗ.
+Див. `ТЗ_Gerchik_Signal_Engine_Продовження_Етапи.md`. Етапи 1–5 готові (2, 3, 5 без прогону на живих даних, 4 без
+прогону на реальній історії); далі — етапи 6–7 за зведеною таблицею ТЗ.

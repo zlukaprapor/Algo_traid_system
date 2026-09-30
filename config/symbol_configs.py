@@ -105,6 +105,23 @@ class AppConfig:
                 raise ValueError(f"{sym}: point_size має бути > 0")
             if sc.digits < 0:
                 raise ValueError(f"{sym}: digits не може бути від'ємним")
+        self._validate_gate()
+
+    def _validate_gate(self) -> None:
+        """п. 16: секція `gate` опційна (дефолти у decision/live_gate.py), але якщо
+        задана — значення мають бути осмисленими, інакше gate міг би пропускати наосліп."""
+        gate = self._raw.get("gate")
+        if gate is None:
+            return
+        if not isinstance(gate, dict):
+            raise ValueError("settings.yaml: gate має бути словником")
+        for key in ("min_dryrun_days", "min_dryrun_trades"):
+            if key in gate and (isinstance(gate[key], bool) or not isinstance(gate[key], int) or gate[key] < 1):
+                raise ValueError(f"settings.yaml: gate.{key} має бути цілим >= 1")
+        if "max_dryrun_drawdown_pct" in gate:
+            v = gate["max_dryrun_drawdown_pct"]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not (0 < v <= 1):
+                raise ValueError("settings.yaml: gate.max_dryrun_drawdown_pct має бути в (0, 1]")
 
     # --- доступ до даних ---
 

@@ -99,6 +99,39 @@ CREATE TABLE IF NOT EXISTS runtime_flags (  -- напр. emergency_stop = '1'
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- Етап 5 (live gate, п. 16). started_at = час першого запуску dry-run по символу
+-- (INSERT OR IGNORE — не перезаписується). dryrun_trades — кожна угода, що пройшла
+-- ВЕСЬ пайплайн у dry-run (DecisionEngine.accepted); status 'open' -> 'closed' коли
+-- симулятор (backtest.engine.simulate_trade_outcome) знаходить SL/TP/time_stop.
+CREATE TABLE IF NOT EXISTS symbol_dryrun_state (
+  symbol TEXT PRIMARY KEY,
+  started_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS dryrun_trades (
+  symbol TEXT NOT NULL,
+  bar_time TEXT NOT NULL,            -- bar_time сигналу (як в order_acks / pipeline-журналі)
+  decided_bar_time TEXT NOT NULL,    -- останній M15-бар на момент рішення: симуляція стартує ПІСЛЯ нього
+  direction INTEGER NOT NULL,
+  signal_type TEXT NOT NULL,
+  entry_price REAL NOT NULL,
+  stop_loss REAL NOT NULL,
+  take_profit REAL NOT NULL,
+  rr REAL NOT NULL,
+  risk_pct REAL NOT NULL,            -- частка еквіті, яку ризикує угода (для еквіті-кривої)
+  ml_probability REAL NOT NULL,
+  tau REAL NOT NULL,
+  recorded_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  exit_bar_time TEXT,
+  exit_price REAL,
+  exit_reason TEXT,
+  pnl_r REAL,
+  closed_at TEXT,
+  PRIMARY KEY (symbol, bar_time)
+);
+CREATE INDEX IF NOT EXISTS idx_dryrun_trades_symbol_status ON dryrun_trades(symbol, status);
 """
 
 EMERGENCY_STOP_FLAG = "emergency_stop"
@@ -457,6 +490,77 @@ class StateStore:
     def get_runtime_flag(self, key: str, default: Optional[str] = None) -> Optional[str]:
         row = self._conn.execute("SELECT value FROM runtime_flags WHERE key=?", (key,)).fetchone()
         return row["value"] if row else default
+
+    # ---------------- dry-run gate (Етап 5, п. 16) ----------------
+
+    def mark_dryrun_started(self, symbol: str, started_at_iso: Optional[str] = None) -> bool:
+        """Фіксує час першого запуску dry-run по символу. Ідемпотентно: повторний виклик
+        нічого не міняє (лічильник днів не скидається). True — якщо запис створено щойно."""
+        with self.transaction() as conn:
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO symbol_dryrun_state (symbol, started_at) VALUES (?, ?)",
+                (symbol, started_at_iso or _utcnow_iso()),
+            )
+            return cur.rowcount == 1
+
+    def get_dryrun_started_at(self, symbol: str) -> Optional[str]:
+        row = self._conn.execute(
+            "SELECT started_at FROM symbol_dryrun_state WHERE symbol=?", (symbol,)
+        ).fetchone()
+        return row["started_at"] if row else None
+
+    def record_dryrun_trade(
+        self, symbol: str, bar_time: str, decided_bar_time: str, direction: int, signal_type: str,
+        entry_price: float, stop_loss: float, take_profit: float, rr: float, risk_pct: float,
+        ml_probability: float, tau: float,
+    ) -> bool:
+        """Угода, що пройшла повний пайплайн у dry-run. Ідемпотентно по (symbol, bar_time)."""
+        with self.transaction() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO dryrun_trades
+                (symbol, bar_time, decided_bar_time, direction, signal_type, entry_price, stop_loss,
+                 take_profit, rr, risk_pct, ml_probability, tau, recorded_at, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+                ON CONFLICT(symbol, bar_time) DO NOTHING
+                """,
+                (symbol, bar_time, decided_bar_time, direction, signal_type, entry_price, stop_loss,
+                 take_profit, rr, risk_pct, ml_probability, tau, _utcnow_iso()),
+            )
+            return cur.rowcount == 1
+
+    def get_open_dryrun_trades(self, symbol: str) -> list[sqlite3.Row]:
+        return self._conn.execute(
+            "SELECT * FROM dryrun_trades WHERE symbol=? AND status='open' ORDER BY bar_time", (symbol,)
+        ).fetchall()
+
+    def close_dryrun_trade(
+        self, symbol: str, bar_time: str, exit_bar_time: str, exit_price: float,
+        exit_reason: str, pnl_r: float,
+    ) -> None:
+        with self.transaction() as conn:
+            conn.execute(
+                """
+                UPDATE dryrun_trades SET status='closed', exit_bar_time=?, exit_price=?,
+                    exit_reason=?, pnl_r=?, closed_at=?
+                WHERE symbol=? AND bar_time=? AND status='open'
+                """,
+                (exit_bar_time, exit_price, exit_reason, pnl_r, _utcnow_iso(), symbol, bar_time),
+            )
+
+    def list_closed_dryrun_trades(self, symbol: str) -> list[sqlite3.Row]:
+        """Закриті dry-run угоди в порядку закриття (для еквіті-кривої)."""
+        return self._conn.execute(
+            "SELECT * FROM dryrun_trades WHERE symbol=? AND status='closed' "
+            "ORDER BY exit_bar_time, bar_time", (symbol,),
+        ).fetchall()
+
+    def count_dryrun_trades(self, symbol: str) -> int:
+        """Усі угоди, що пройшли повний пайплайн у dry-run (відкриті + закриті)."""
+        row = self._conn.execute(
+            "SELECT COUNT(*) AS n FROM dryrun_trades WHERE symbol=?", (symbol,)
+        ).fetchone()
+        return int(row["n"])
 
     def close(self) -> None:
         """Graceful shutdown: дописує WAL у основний файл і закриває з'єднання."""

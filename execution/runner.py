@@ -60,7 +60,7 @@ from typing import Any, Callable, Optional
 from config.symbol_configs import AppConfig
 from data.loader import Bar, CsvValidationError, csv_filename, load_csv
 from data.watcher import FileWatcher, WatchedFile
-from decision import entry_planner, portfolio_risk, stop_engine, trade_lifecycle, trade_manager
+from decision import entry_planner, live_gate, portfolio_risk, stop_engine, trade_lifecycle, trade_manager
 from decision.portfolio_risk import OpenPosition
 from execution import broker
 from execution.decision_engine import Order, evaluate_signal_and_log
@@ -227,6 +227,16 @@ class PositionBook:
         with self._lock:
             self._entries.pop(symbol, None)
 
+    def remove_if(self, symbol: str, bar_time: str) -> bool:
+        """Знімає запис, лише якщо це саме позиція з цим bar_time (dry-run: симулятор закрив
+        угоду по SL/TP; чужу/новішу позицію символу не чіпаємо)."""
+        with self._lock:
+            e = self._entries.get(symbol)
+            if e is not None and e.bar_time == bar_time:
+                del self._entries[symbol]
+                return True
+            return False
+
     def has(self, symbol: str) -> bool:
         with self._lock:
             return symbol in self._entries
@@ -278,6 +288,8 @@ class SymbolRunner:
         self._bootstrapped = bootstrapped
         self._lock = threading.RLock()          # §19.3: усередині символу — послідовно
         self._awaiting: list[_Awaiting] = []
+        self._cur_bar_time = ""                 # останній M15-бар, що обробляється (для decided_bar_time dry-run угод)
+        self._dryrun_start_marked = False       # Етап 5: час старту dry-run фіксуємо один раз за життя runner-а
 
     # ------------------------------ H1 / Модуль 2 ------------------------------
 
@@ -330,7 +342,9 @@ class SymbolRunner:
         symbol = self.symbol
         j = len(m15) - 1
         cur = m15[j]
+        self._cur_bar_time = cur.bar_time_raw
         self.book.prune_expired_dry(symbol, cur.bar_time_raw)
+        self._track_dryrun(m15)
 
         if not self.control.is_symbol_enabled(symbol):
             self._awaiting.clear()
@@ -545,9 +559,23 @@ class SymbolRunner:
             log.exception("%s: не вдалось прочитати symbol_mode — працюємо за режимом запуску", self.symbol)
             return False
 
+    def _track_dryrun(self, m15: list[Bar]) -> None:
+        """Етап 5 (п. 16): (1) фіксує час першого запуску dry-run по символу; (2) закриває
+        відкриті dry-run угоди, якщо новий бар зачепив SL/TP/дедлайн, і знімає їх із реєстру
+        позицій (як у live це робить ReconcileWorker) — інакше dry-run блокував би символ до
+        дедлайну навіть після SL/TP і недорахував би угоди відносно live. Симуляцію гоним
+        незалежно від режиму: після перемикання в live старі dry-run угоди мають дозакритись."""
+        if not self._dryrun_start_marked and self._effective_dry_run():
+            live_gate.ensure_dryrun_started(self.store, self.symbol)
+            self._dryrun_start_marked = True
+        for s in live_gate.settle_dryrun_trades(self.symbol, m15, self.config, self.store):
+            self.book.remove_if(self.symbol, s["bar_time"])
+            log.info("%s: dry-run угоду %s закрито (%s, %+.2fR)", self.symbol, s["bar_time"], s["exit_reason"], s["pnl_r"])
+
     def _commit(self, order: Order, risk_pct: float) -> None:
         symbol = self.symbol
         if self._effective_dry_run():
+            live_gate.record_dryrun_trade(self.store, order, self._cur_bar_time or order.bar_time, risk_pct)
             deadline = trade_lifecycle.compute_deadline(order.bar_time, self.config)
             self.book.add(symbol, order.direction, risk_pct, order.bar_time, dry_deadline=deadline)
             if self.logger:

@@ -287,9 +287,9 @@ def test_write_new_config_version_archives_old_and_records_hash(config_copy, sto
     strength = {"touches": 1.0, "false_breakouts": 2.0, "paranormal": 1.0, "historical": 0.5, "mirror": 0.5}
     scoring = dict(config_copy.get("scoring", "weights"))
 
-    version, file_hash = cal.write_new_config_version(config_copy, strength, scoring, store, "test note", today=date(2026, 9, 29))
+    version, file_hash = cal.write_new_config_version(config_copy, strength, scoring, store, "test note", today=date(2030, 1, 15))
 
-    assert version == "2026-09-29_v1" != old_version
+    assert version == "2030-01-15_v1" != old_version
     archive = config_copy.source_path.parent / "versions" / f"settings_{old_version}.yaml"
     assert archive.read_text(encoding="utf-8") == old_text                 # стара версія не втрачена
     reloaded = AppConfig.load(config_copy.source_path)
@@ -400,6 +400,7 @@ def cli_env(tmp_path):
 
 def test_cli_runs_prints_old_and_new_and_writes_version(cli_env, capsys):
     cfg_path, files, tmp = cli_env
+    old_version = AppConfig.load(cfg_path).version      # версія settings.yaml, з якої зроблено фікстуру
     fn = make_fake_backtest(lambda w, dt: -1.0 + 0.5 * w)
     rc = cal.main(["--config", str(cfg_path), "--files-dir", str(files), "--symbol", "EURUSD",
                    "--train-days", "60", "--test-days", "30", "--step-days", "30"], backtest_fn=fn)
@@ -408,16 +409,16 @@ def test_cli_runs_prints_old_and_new_and_writes_version(cli_env, capsys):
     assert "стара" in out and "підібрана" in out and "прийнята" in out       # старі й нові ваги поруч
 
     new_cfg = AppConfig.load(cfg_path)
-    assert new_cfg.version != "2026-09-20_v1"
+    assert new_cfg.version != old_version
     store = StateStore(tmp / "state.db")
     try:
         versions = {r["version"] for r in store.list_config_versions()}
-        assert new_cfg.version in versions and "2026-09-20_v1" in versions
+        assert new_cfg.version in versions and old_version in versions
         assert store.get_runtime_flag(cal.FLAG_RECALIBRATION_NEEDED) == "0"
     finally:
         store.close()
     assert (tmp / "logs" / f"calibration_{new_cfg.version}.md").exists()
-    assert (cfg_path.parent / "versions" / "settings_2026-09-20_v1.yaml").exists()
+    assert (cfg_path.parent / "versions" / f"settings_{old_version}.yaml").exists()
 
 
 def test_cli_no_write_leaves_config_and_db_untouched(cli_env):

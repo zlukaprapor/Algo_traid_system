@@ -253,3 +253,57 @@ def test_reconcile_presumed_rejected_frees_book(store, tmp_path):
     worker.tick(now=datetime.now(timezone.utc) + timedelta(minutes=30))   # таймаут звірки минув
     assert not book.has(SYMBOL)
     assert store.get_order_ack(SYMBOL, "2026.03.02T09:30")["status"] == "presumed_rejected_by_ea"
+
+
+# --------------------------------------------------------------------
+# Етап 5: облік dry-run угод для live gate (п. 16)
+# --------------------------------------------------------------------
+
+def _run_to_commit(monkeypatch, store, **runner_kw):
+    """Проганяє фейковий пайплайн до Модуля 10 (сигнал на барі j=2, рішення на j=3)."""
+    store.insert_level(SYMBOL, 1.1000, "resistance", 5.0, 3, 0, False,
+                       "2026.02.20T10:00", "2026.02.27T10:00")
+    _install_fakes(monkeypatch, [])
+    book = PositionBook()
+    runner = SymbolRunner(SYMBOL, cfg(), store, book=book, bootstrapped=True, **runner_kw)
+    h1_bars, m15_bars = make_bars()
+    runner.on_new_m15_bar(h1_bars, m15_bars[:3])
+    runner.on_new_m15_bar(h1_bars, m15_bars)
+    return runner, book, h1_bars, m15_bars
+
+
+def test_dry_run_commit_is_recorded_for_the_gate_and_settled_by_simulator(monkeypatch, store):
+    runner, book, h1_bars, m15_bars = _run_to_commit(monkeypatch, store, dry_run=True)
+
+    assert store.get_dryrun_started_at(SYMBOL) is not None            # старт dry-run зафіксовано
+    assert store.count_dryrun_trades(SYMBOL) == 1                    # угода пройшла весь пайплайн
+    row = store.get_open_dryrun_trades(SYMBOL)[0]
+    assert row["bar_time"] == "2026.03.02T09:30"                      # ключ = бар сигналу (як в order_acks)
+    assert row["decided_bar_time"] == "2026.03.02T09:45"              # рішення ухвалено на останньому барі
+    assert row["direction"] == -1 and row["risk_pct"] == 0.0025
+    assert book.has(SYMBOL)
+
+    # наступний бар пробиває TP short (1.0970): симулятор закриває угоду, книга звільняє символ
+    tp_bar = bar("M15", datetime(2026, 3, 2, 10, 0), o=1.0990, h=1.0992, l=1.0965, c=1.0968)
+    runner.on_new_m15_bar(h1_bars, m15_bars + [tp_bar])
+    assert store.get_open_dryrun_trades(SYMBOL) == []
+    closed = store.list_closed_dryrun_trades(SYMBOL)
+    assert len(closed) == 1 and closed[0]["exit_reason"] == "take_profit" and closed[0]["pnl_r"] == 3.0
+    assert not book.has(SYMBOL)
+    # dry-run не чіпає live-лічильники (ті самі таблиці, що й у live)
+    assert store.get_daily_risk(SYMBOL, "2026.03.02") == (0.0, 0)
+    assert store.get_consecutive_losses(SYMBOL) == 0
+
+
+def test_dashboard_forced_dry_run_symbol_is_tracked_too(monkeypatch, store, tmp_path):
+    store.set_symbol_mode(SYMBOL, "dry_run")                          # процес live, але дашборд примусив dry-run
+    _run_to_commit(monkeypatch, store, dry_run=False, mt5_files_dir=tmp_path)
+    assert store.count_dryrun_trades(SYMBOL) == 1
+    assert not list(tmp_path.glob("*_order.csv"))
+
+
+def test_live_commit_does_not_touch_dryrun_gate_state(monkeypatch, store, tmp_path):
+    _run_to_commit(monkeypatch, store, dry_run=False, mt5_files_dir=tmp_path)
+    assert list(tmp_path.glob("*_order.csv"))                         # справжній наказ записано
+    assert store.count_dryrun_trades(SYMBOL) == 0
+    assert store.get_dryrun_started_at(SYMBOL) is None                # live не запускає відлік днів dry-run

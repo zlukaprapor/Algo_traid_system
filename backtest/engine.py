@@ -185,6 +185,11 @@ def _simulate_trade_outcome(
     return None, len(m15_bars) - 1
 
 
+# Публічне ім'я: той самий симулятор SL/TP/time_stop застосовує dry-run gate (Етап 5, п. 16)
+# до живого потоку M15-барів — щоб PnL dry-run був порівнянний з бектестом.
+simulate_trade_outcome = _simulate_trade_outcome
+
+
 # Модулі, що йдуть після Модуля 4 у пайплайні (п. 7/19.3: ...->8->9->9.5->12->10).
 # Якщо попередній крок відхилив сигнал, решта пишуть `skipped` — журнал не має "мовчазних дір" (п. 6.1).
 _DOWNSTREAM_AFTER_CONFIRMATION = [5, 6, 7, 8, 9, 9.5, 12, 10]

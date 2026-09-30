@@ -4,18 +4,21 @@
     <option name="autoReloadType" value="ALL" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="89b5ace1-1996-4dc6-a37a-a1ac949dfa5f" name="Changes" comment="add dash mod3">
-      <change afterPath="$PROJECT_DIR$/backtest/calibrate.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/fixtures/EURUSD_H1_sample.csv" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/tests/test_calibrate.py" afterDir="false" />
+    <list default="true" id="89b5ace1-1996-4dc6-a37a-a1ac949dfa5f" name="Changes" comment="add dash mod4">
+      <change afterPath="$PROJECT_DIR$/backtest/study.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/decision/live_gate.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/tests/test_live_gate.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/backtest/engine.py" beforeDir="false" afterPath="$PROJECT_DIR$/backtest/engine.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/config/settings.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/config/settings.yaml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/config/symbol_configs.py" beforeDir="false" afterPath="$PROJECT_DIR$/config/symbol_configs.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/dashboard/app.py" beforeDir="false" afterPath="$PROJECT_DIR$/dashboard/app.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/dashboard/data_access.py" beforeDir="false" afterPath="$PROJECT_DIR$/dashboard/data_access.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/execution/runner.py" beforeDir="false" afterPath="$PROJECT_DIR$/execution/runner.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/logs/pipeline_2026-09-28.jsonl" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/state/gerchik_state.db" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/state/store.py" beforeDir="false" afterPath="$PROJECT_DIR$/state/store.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/test_calibrate.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_calibrate.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/test_runner.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_runner.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -28,7 +31,7 @@
     </colors>
   </component>
   <component name="EmbeddingIndexingInfo">
-    <option name="cachedIndexableFilesCount" value="75" />
+    <option name="cachedIndexableFilesCount" value="83" />
     <option name="fileBasedEmbeddingIndicesEnabled" value="true" />
   </component>
   <component name="Git.Settings">
@@ -52,23 +55,23 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.0000000000007918" />
-      <entry key="MS500" value="1.0038025233063652" />
-      <entry key="S2" value="1.2901994433868298" />
-      <entry key="S5" value="1.853945597860174" />
-      <entry key="S10" value="2.2870787509930306" />
-      <entry key="S30" value="2.7207060938760748" />
-      <entry key="S60" value="2.854290294063697" />
-      <entry key="M2" value="2.9255560662584372" />
-      <entry key="M5" value="2.969831220500829" />
-      <entry key="M10" value="2.984849930434306" />
-      <entry key="M15" value="2.989970419060725" />
-      <entry key="M30" value="3.0249843532199443" />
-      <entry key="H1" value="3.7481399640581556" />
-      <entry key="H2" value="7.060342856589665" />
-      <entry key="H4" value="12.614364930987312" />
-      <entry key="D1" value="22.874680927944496" />
-      <entry key="W1" value="25.524740024866016" />
+      <entry key="MS100" value="1.0" />
+      <entry key="MS500" value="1.0" />
+      <entry key="S2" value="1.0000000000000375" />
+      <entry key="S5" value="1.0000042644762628" />
+      <entry key="S10" value="1.0020650608641204" />
+      <entry key="S30" value="1.1277490317638097" />
+      <entry key="S60" value="1.38456582251173" />
+      <entry key="M2" value="1.8311403619154634" />
+      <entry key="M5" value="2.6598285347419504" />
+      <entry key="M10" value="3.213065044503829" />
+      <entry key="M15" value="3.5090065250786084" />
+      <entry key="M30" value="4.241458355811314" />
+      <entry key="H1" value="5.5714835564521605" />
+      <entry key="H2" value="8.743111028056445" />
+      <entry key="H4" value="14.466776242270164" />
+      <entry key="D1" value="26.853633502703044" />
+      <entry key="W1" value="30.35966618440758" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -76,37 +79,37 @@
       <entry key="S2" value="0.0" />
       <entry key="S5" value="0.0" />
       <entry key="S10" value="0.0" />
-      <entry key="S30" value="8.205866290459936E-193" />
-      <entry key="S60" value="9.058623676066881E-97" />
-      <entry key="M2" value="9.517680219500373E-49" />
-      <entry key="M5" value="6.186036007634092E-20" />
-      <entry key="M10" value="2.487174301820057E-10" />
-      <entry key="M15" value="3.9549179799615057E-7" />
-      <entry key="M30" value="6.288813862694228E-4" />
-      <entry key="H1" value="0.02507750757689892" />
-      <entry key="H2" value="0.15835879380981305" />
-      <entry key="H4" value="0.3979432042513268" />
-      <entry key="D1" value="0.8576370127030937" />
-      <entry key="W1" value="0.9782997234910165" />
+      <entry key="S30" value="1.7551237683360154E-247" />
+      <entry key="S60" value="4.189419731103602E-124" />
+      <entry key="M2" value="2.0468072041849945E-62" />
+      <entry key="M5" value="2.1107207264237793E-25" />
+      <entry key="M10" value="4.594258075493559E-13" />
+      <entry key="M15" value="5.9540195765370934E-9" />
+      <entry key="M30" value="7.716229374854727E-5" />
+      <entry key="H1" value="0.008784207064302805" />
+      <entry key="H2" value="0.09372410076550636" />
+      <entry key="H4" value="0.3061439216536994" />
+      <entry key="D1" value="0.8209580016942887" />
+      <entry key="W1" value="0.9722101129735974" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.9659363289256104" />
-      <entry key="MS500" value="0.9968687570532091" />
-      <entry key="S2" value="1.287980142038928" />
-      <entry key="S5" value="1.8526999423968316" />
-      <entry key="S10" value="2.286322991314676" />
-      <entry key="S30" value="2.720410503015355" />
-      <entry key="S60" value="2.854135821399543" />
-      <entry key="M2" value="2.925477052766389" />
-      <entry key="M5" value="2.969799173986663" />
-      <entry key="M10" value="2.9848338326499873" />
-      <entry key="M15" value="2.9899600618943474" />
-      <entry key="M30" value="3.025604906697046" />
-      <entry key="H1" value="3.7731565458627374" />
-      <entry key="H2" value="7.218516916885052" />
-      <entry key="H4" value="13.012077288140967" />
-      <entry key="D1" value="23.732235216490366" />
-      <entry key="W1" value="26.50302627194276" />
+      <entry key="MS100" value="0.9395227492140118" />
+      <entry key="MS500" value="0.9876008614453725" />
+      <entry key="S2" value="0.9968856972204132" />
+      <entry key="S5" value="0.9987573710634927" />
+      <entry key="S10" value="1.001439849014514" />
+      <entry key="S30" value="1.1275086061137045" />
+      <entry key="S60" value="1.384410768211168" />
+      <entry key="M2" value="1.8310241634159032" />
+      <entry key="M5" value="2.659747226490231" />
+      <entry key="M10" value="3.213011882436923" />
+      <entry key="M15" value="3.5089667455462794" />
+      <entry key="M30" value="4.2415108169521964" />
+      <entry key="H1" value="5.580232468256134" />
+      <entry key="H2" value="8.836717938149533" />
+      <entry key="H4" value="14.772738350446916" />
+      <entry key="D1" value="27.674511566658673" />
+      <entry key="W1" value="31.331862796196603" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
@@ -121,41 +124,42 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "ModuleVcsDetector.initialDetectionPerformed": "true",
-    "Python tests.Python tests in test_calibrate.py.executor": "Run",
-    "Python tests.Python tests in test_loader.py.executor": "Run",
-    "Python tests.Python tests in test_runner.py.executor": "Run",
-    "RunOnceActivity.MCP Project settings loaded": "true",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
-    "codeWithMe.voiceChat.enabledByDefault": "false",
-    "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
-    "git-widget-placeholder": "master",
-    "junie.onboarding.icon.badge.shown": "true",
-    "last_opened_file_path": "/home/otk/PycharmProjects/Algo_traid_system/fixtures",
-    "node.js.detected.package.eslint": "true",
-    "node.js.detected.package.jshint": "true",
-    "node.js.detected.package.tslint": "true",
-    "node.js.selected.package.eslint": "(autodetect)",
-    "node.js.selected.package.jshint": "",
-    "node.js.selected.package.tslint": "(autodetect)",
-    "nodejs_package_manager_path": "npm",
-    "python.packages.toolwindow.project.migrated.to.right.top.v2": "true",
-    "to.speed.mode.migration.done": "true",
-    "two.files.diff.last.used.file": "/home/otk/Downloads/gerchik_stage3/gerchik/main.py",
-    "two.files.diff.last.used.folder": "/home/otk/Desktop/stage4_calibrate./state"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;Python tests.Python tests in test_calibrate.py.executor&quot;: &quot;Run&quot;,
+    &quot;Python tests.Python tests in test_loader.py.executor&quot;: &quot;Run&quot;,
+    &quot;Python tests.Python tests in test_runner.py.executor&quot;: &quot;Run&quot;,
+    &quot;Python tests.Python tests in tests.executor&quot;: &quot;Run&quot;,
+    &quot;RunOnceActivity.MCP Project settings loaded&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
+    &quot;codeWithMe.voiceChat.enabledByDefault&quot;: &quot;false&quot;,
+    &quot;com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;master&quot;,
+    &quot;junie.onboarding.icon.badge.shown&quot;: &quot;true&quot;,
+    &quot;last_opened_file_path&quot;: &quot;/home/otk/PycharmProjects/Algo_traid_system&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.jshint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.jshint&quot;: &quot;&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;python.packages.toolwindow.project.migrated.to.right.top.v2&quot;: &quot;true&quot;,
+    &quot;to.speed.mode.migration.done&quot;: &quot;true&quot;,
+    &quot;two.files.diff.last.used.file&quot;: &quot;/home/otk/Desktop/gerchik_stage5./gerchik/main.py&quot;,
+    &quot;two.files.diff.last.used.folder&quot;: &quot;/home/otk/Desktop/gerchik_stage5./gerchik/utils&quot;
   }
-}]]></component>
+}</component>
   <component name="RecentsManager">
     <key name="CopyFile.RECENT_KEYS">
-      <recent name="$PROJECT_DIR$/fixtures" />
       <recent name="$PROJECT_DIR$" />
       <recent name="$PROJECT_DIR$/tests" />
       <recent name="$PROJECT_DIR$/state" />
-      <recent name="$PROJECT_DIR$/dashboard" />
+      <recent name="$PROJECT_DIR$/execution" />
+      <recent name="$PROJECT_DIR$/decision" />
     </key>
     <key name="MoveFile.RECENT_KEYS">
       <recent name="$PROJECT_DIR$/backtest" />
@@ -263,7 +267,9 @@
       <option name="presentableId" value="Default" />
       <updated>1790574885345</updated>
       <workItem from="1790574886407" duration="8823000" />
-      <workItem from="1790668501936" duration="3426000" />
+      <workItem from="1790668501936" duration="10367000" />
+      <workItem from="1790691012812" duration="259000" />
+      <workItem from="1790744561257" duration="808000" />
     </task>
     <task id="LOCAL-00001" summary="init commit">
       <option name="closed" value="true" />
@@ -297,7 +303,15 @@
       <option name="project" value="LOCAL" />
       <updated>1790595359266</updated>
     </task>
-    <option name="localTasksCounter" value="5" />
+    <task id="LOCAL-00005" summary="add dash mod4">
+      <option name="closed" value="true" />
+      <created>1790674945323</created>
+      <option name="number" value="00005" />
+      <option name="presentableId" value="LOCAL-00005" />
+      <option name="project" value="LOCAL" />
+      <updated>1790674945323</updated>
+    </task>
+    <option name="localTasksCounter" value="6" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -308,9 +322,10 @@
     <MESSAGE value="add log mod1" />
     <MESSAGE value="add main mod2" />
     <MESSAGE value="add dash mod3" />
-    <option name="LAST_COMMIT_MESSAGE" value="add dash mod3" />
+    <MESSAGE value="add dash mod4" />
+    <option name="LAST_COMMIT_MESSAGE" value="add dash mod4" />
   </component>
   <component name="com.intellij.coverage.CoverageDataManagerImpl">
-    <SUITE FILE_PATH="coverage/Algo_traid_system$.coverage" NAME=" Coverage Results" MODIFIED="1790674576602" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$" />
+    <SUITE FILE_PATH="coverage/Algo_traid_system$.coverage" NAME=" Coverage Results" MODIFIED="1790674855813" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$/tests" />
   </component>
 </project>
