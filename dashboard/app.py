@@ -7,7 +7,8 @@ SQLite) — нічого не рахує заново. Єдиний запис �
 
 Запуск (з кореня проєкту — відносні шляхи з settings.yaml рахуються від нього):
 
-    streamlit run dashboard/app.py
+    python main.py --dashboard            # рекомендовано: рушій + дашборд однією командою
+    streamlit run dashboard/app.py        # лише дашборд (напр. перегляд без запущеного рушія)
 
 Директорії (MT5 Files / logs / SQLite) — у сайдбарі; дефолти: `MT5_FILES_DIR` >
 `paths.mt5_files_dir`, `paths.logs_dir`, `paths.state_db`. Якщо main.py запущено з
@@ -69,7 +70,7 @@ def _load_config(path: str, mtime: float) -> AppConfig:      # mtime — лиш�
 
 
 def get_config() -> AppConfig:
-    p = Path(DEFAULT_CONFIG_PATH)
+    p = Path(os.environ.get("GERCHIK_CONFIG") or DEFAULT_CONFIG_PATH)   # main.py --dashboard передає свій --config
     return _load_config(str(p), p.stat().st_mtime)
 
 
@@ -468,18 +469,23 @@ def page_journal(ctx: Ctx) -> None:
 # ---------------------------------------------------------------------------
 
 def _equity_frame(acks: pd.DataFrame) -> tuple[pd.DataFrame, str]:
-    """Крива з order_acks.executed. Реалізований PnL у схемі відсутній, тож без
-    колонки `pnl` це кумулятивна кількість виконаних угод, а не гроші."""
+    """Крива з order_acks.executed. Пріоритет: `pnl_r` (реалізований R, порядок за closed_at) ->
+    `pnl` (грошовий, якщо колонка з'явиться) -> кількість виконаних угод."""
     ex = acks[acks["status"] == "executed"].copy()
     if ex.empty:
         return pd.DataFrame(), ""
-    ex["t"] = pd.to_datetime(ex["resolved_at"].fillna(ex["order_written_at"]), errors="coerce", utc=True)
+    col, label = None, "кумулятивна кількість виконаних угод (результати ще не записано)"
+    for c, lab in (("pnl_r", "кумулятивний R (реалізований)"), ("pnl", "кумулятивний PnL")):
+        if c in ex.columns and pd.to_numeric(ex[c], errors="coerce").notna().any():
+            col, label = c, lab
+            break
+    tcol = "closed_at" if col == "pnl_r" and "closed_at" in ex.columns else "resolved_at"
+    ex["t"] = pd.to_datetime(ex[tcol].fillna(ex["order_written_at"]), errors="coerce", utc=True)
     ex = ex.dropna(subset=["t"]).sort_values("t")
-    use_pnl = "pnl" in ex.columns and pd.to_numeric(ex["pnl"], errors="coerce").notna().any()
-    ex["v"] = pd.to_numeric(ex["pnl"], errors="coerce").fillna(0.0) if use_pnl else 1.0
+    ex["v"] = pd.to_numeric(ex[col], errors="coerce").fillna(0.0) if col else 1.0
     piv = ex.pivot_table(index="t", columns="symbol", values="v", aggfunc="sum").fillna(0.0).cumsum()
     piv["ВСЬОГО"] = piv.sum(axis=1)
-    return piv, ("кумулятивний PnL" if use_pnl else "кумулятивна кількість виконаних угод (PnL не зберігається)")
+    return piv, label
 
 
 def page_risk(ctx: Ctx) -> None:

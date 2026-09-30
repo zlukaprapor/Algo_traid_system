@@ -211,6 +211,30 @@ def _evaluate_rebound(
 RESET_ORDER = REBOUND_STAGES  # ["BSU", "BPU1", "BPU2"]
 
 
+PROXIMITY_AVG_BAR_WINDOW = 20   # [Інженерне рішення, калібрується] вікно середнього розміру бару для гейта близькості
+
+
+def is_bar_near_level(bars: list[Bar], i: int, level_price: float, eps: float, mult: float) -> bool:
+    """Гейт близькості [Інженерне рішення]: бар i «атакує» рівень, якщо відстань від його
+    діапазону [low, high] до рівня <= mult * (середній розмір попередніх барів), але не менше eps.
+    Без цього формули 11.3.x (буквально) спрацьовують і для рівнів за сотні пунктів від ціни:
+    'H_i <= L+ε' тривіально істинне під далеким resistance, що (а) генерує кандидатів з нереальним
+    entry, (б) зсуває БСУ->БПУ прогрес далеких рівнів, (в) робить бектест O(бари x рівні).
+    mult <= 0 вимикає гейт (буквальна поведінка ТЗ)."""
+    if mult <= 0:
+        return True
+    bar = bars[i]
+    if bar.low <= level_price <= bar.high:
+        return True
+    dist = min(abs(bar.low - level_price), abs(bar.high - level_price))
+    lo = max(0, i - PROXIMITY_AVG_BAR_WINDOW)
+    if i > lo:
+        avg = sum(b.high - b.low for b in bars[lo:i]) / (i - lo)
+    else:
+        avg = bar.high - bar.low
+    return dist <= max(mult * avg, eps)
+
+
 def classify_pattern(
     bars: list[Bar], i: int, level_id: int, level_price: float, level_type: LevelType,
     eps: float, config: AppConfig, store: StateStore, symbol: str,
@@ -224,6 +248,9 @@ def classify_pattern(
 
     bar_i = bars[i]
     close_i = bar_i.close
+
+    if not is_bar_near_level(bars, i, level_price, eps, float(config.get("signals", "proximity_avg_bar_mult", default=2.0))):
+        return None   # бар далеко від рівня — це не атака (гейт близькості, див. is_bar_near_level)
 
     # 11.3.1 Breakout / 11.3.4-5 false_breakout_2bar/nbar — формально
     # перетинаються: "C_i>L+ε AND C_{i+1}>L" (breakout) є частковим випадком

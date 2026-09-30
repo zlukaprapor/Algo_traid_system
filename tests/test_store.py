@@ -85,3 +85,48 @@ def test_rebound_progress(store):
     assert store.get_rebound_stage("GBPJPY", level_id) == "BSU"
     store.set_rebound_stage("GBPJPY", level_id, "BPU1", "2026.09.17T15:15")
     assert store.get_rebound_stage("GBPJPY", level_id) == "BPU1"
+
+
+# --------------------------------------------------------------------
+# Fix-крок 3: реалізований PnL в order_acks
+# --------------------------------------------------------------------
+
+def _mk_store(tmp_path):
+    from state.store import StateStore
+    StateStore.reset_instance_for_tests()
+    return StateStore.instance(tmp_path / "s.db")
+
+
+def test_trade_close_writes_result_into_latest_executed_ack(tmp_path):
+    s = _mk_store(tmp_path)
+    s.record_order_written("EURUSD", "2026.09.17T10:00", rr=3.2)
+    s.resolve_order_ack("EURUSD", "2026.09.17T10:00", "executed", 111)
+    assert s.record_trade_close("EURUSD", "win", 3.2, "estimated_from_rr") == "2026.09.17T10:00"
+    row = s.get_order_ack("EURUSD", "2026.09.17T10:00")
+    assert (row["result"], row["pnl_r"], row["pnl_source"], row["rr"]) == ("win", 3.2, "estimated_from_rr", 3.2)
+    assert s.record_trade_close("EURUSD", "loss", -1.0, "estimated_from_rr") is None      # ack вже закритий
+    assert s.list_realized_r("EURUSD") == [3.2]
+    s.close()
+
+
+def test_trade_close_ignores_pending_and_rejected(tmp_path):
+    s = _mk_store(tmp_path)
+    s.record_order_written("EURUSD", "2026.09.17T10:00", rr=3.0)                            # pending
+    assert s.record_trade_close("EURUSD", "loss", -1.0, "estimated_from_rr") is None
+    s.close()
+
+
+def test_old_order_acks_table_is_migrated(tmp_path):
+    import sqlite3
+    from state.store import StateStore
+    db = tmp_path / "old.db"
+    c = sqlite3.connect(db)
+    c.execute("CREATE TABLE order_acks (symbol TEXT NOT NULL, bar_time TEXT NOT NULL, order_written_at TEXT NOT NULL, "
+              "status TEXT NOT NULL DEFAULT 'pending', ticket INTEGER, resolved_at TEXT, PRIMARY KEY (symbol, bar_time))")
+    c.execute("INSERT INTO order_acks VALUES ('EURUSD','2026.09.01T10:00','x','executed',1,'y')")
+    c.commit(); c.close()
+    StateStore.reset_instance_for_tests()
+    s = StateStore.instance(db)
+    assert s.get_order_ack("EURUSD", "2026.09.01T10:00")["pnl_r"] is None
+    assert s.record_trade_close("EURUSD", "loss", -1.0, "estimated_from_rr") == "2026.09.01T10:00"
+    s.close()

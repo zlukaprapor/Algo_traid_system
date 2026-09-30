@@ -12,7 +12,7 @@ from config.symbol_configs import AppConfig, DEFAULT_CONFIG_PATH
 from data.loader import Bar
 from execution import broker
 from execution import runner as runner_mod
-from execution.decision_engine import DecisionResult, Order
+from decision.decision_engine import DecisionResult, Order
 from execution.runner import PositionBook, ReconcileWorker, RuntimeControl, SymbolRunner, recover_state
 from signals import pattern_classifier
 from state.store import StateStore
@@ -259,11 +259,13 @@ def test_reconcile_presumed_rejected_frees_book(store, tmp_path):
 # Етап 5: облік dry-run угод для live gate (п. 16)
 # --------------------------------------------------------------------
 
-def _run_to_commit(monkeypatch, store, **runner_kw):
+def _run_to_commit(monkeypatch, store, real_daily=None, **runner_kw):
     """Проганяє фейковий пайплайн до Модуля 10 (сигнал на барі j=2, рішення на j=3)."""
     store.insert_level(SYMBOL, 1.1000, "resistance", 5.0, 3, 0, False,
                        "2026.02.20T10:00", "2026.02.27T10:00")
     _install_fakes(monkeypatch, [])
+    if real_daily is not None:                                        # справжній Модуль 9 замість фейка
+        monkeypatch.setattr(runner_mod.trade_manager, "check_daily_limit_and_log", real_daily)
     book = PositionBook()
     runner = SymbolRunner(SYMBOL, cfg(), store, book=book, bootstrapped=True, **runner_kw)
     h1_bars, m15_bars = make_bars()
@@ -303,7 +305,94 @@ def test_dashboard_forced_dry_run_symbol_is_tracked_too(monkeypatch, store, tmp_
 
 
 def test_live_commit_does_not_touch_dryrun_gate_state(monkeypatch, store, tmp_path):
+    store.set_symbol_mode(SYMBOL, "live")                             # явна дія оператора (дашборд, після gate)
     _run_to_commit(monkeypatch, store, dry_run=False, mt5_files_dir=tmp_path)
     assert list(tmp_path.glob("*_order.csv"))                         # справжній наказ записано
     assert store.count_dryrun_trades(SYMBOL) == 0
     assert store.get_dryrun_started_at(SYMBOL) is None                # live не запускає відлік днів dry-run
+
+
+# --------------------------------------------------------------------
+# Fail-closed live (§16): без явного дозволу runner не пише _order.csv
+# --------------------------------------------------------------------
+
+def test_no_symbol_mode_row_means_dry_run_not_live(monkeypatch, store, tmp_path):
+    _run_to_commit(monkeypatch, store, dry_run=False, mt5_files_dir=tmp_path)   # без рядка symbol_mode
+    assert not list(tmp_path.glob("*_order.csv"))                     # live-наказу немає
+    assert store.count_dryrun_trades(SYMBOL) == 1                     # угода пішла в dry-run облік
+
+
+def test_force_live_overrides_missing_mode_but_not_explicit_dry_run(monkeypatch, store, tmp_path):
+    _run_to_commit(monkeypatch, store, dry_run=False, mt5_files_dir=tmp_path, force_live=True)
+    assert list(tmp_path.glob("*_order.csv"))                         # свідомий обхід gate
+
+
+def test_force_live_does_not_beat_dashboard_forced_dry_run(monkeypatch, store, tmp_path):
+    store.set_symbol_mode(SYMBOL, "dry_run")
+    _run_to_commit(monkeypatch, store, dry_run=False, mt5_files_dir=tmp_path, force_live=True)
+    assert not list(tmp_path.glob("*_order.csv"))
+
+
+def test_symbol_mode_read_error_is_fail_closed(store, tmp_path, monkeypatch):
+    import sqlite3
+    runner = SymbolRunner(SYMBOL, cfg(), store, mt5_files_dir=tmp_path, bootstrapped=True, force_live=True)
+
+    def boom(_symbol):
+        raise sqlite3.OperationalError("db locked")
+
+    monkeypatch.setattr(store, "get_symbol_mode", boom)
+    assert runner._effective_dry_run() is True                        # раніше повертало False (live)
+
+
+def test_dry_run_respects_daily_trade_limit(monkeypatch, store):
+    """Раніше dry-run ігнорував trades_per_day (лічильники були спільні з live й не оновлювались)."""
+    from decision import trade_manager
+    n = cfg().get("money_management", "trades_per_day")
+    for i in range(n):
+        store.record_dryrun_trade(SYMBOL, f"2026.03.02T0{i}:00", f"2026.03.02T0{i}:00", -1, "rebound",
+                                  1.1, 1.101, 1.097, 3.0, 0.0001, 0.5, 0.5)
+    seen = {}
+    real = trade_manager.check_daily_limit_and_log
+
+    def spy(*a, **kw):
+        res = real(*a, **kw)
+        seen["res"] = res
+        return res
+
+    _run_to_commit(monkeypatch, store, real_daily=spy, dry_run=True)
+    assert seen["res"].allowed is False and seen["res"].reason == "daily_trade_count_reached"
+    # (рішення Модуля 10 тут фейкове й завжди accepted — реальне відхилення покрите test_decision_engine)
+
+
+def _executed_ack(store, bar_time="2026.03.02T09:30", rr=3.1):
+    store.record_order_written(SYMBOL, bar_time, rr=rr)
+    store.resolve_order_ack(SYMBOL, bar_time, "executed", 555)
+
+
+def _close_via_status(store, tmp_path, status_after):
+    book = PositionBook()
+    book.add(SYMBOL, -1, 0.0025, "2026.03.02T09:30")
+    worker = ReconcileWorker([SYMBOL], cfg(), store, tmp_path, book, threading.Event())
+    p = broker.status_json_path(tmp_path, SYMBOL)
+    p.write_text(json.dumps({"position_open": True, "ticket": 555}), encoding="utf-8")
+    worker.tick()
+    p.write_text(json.dumps({"position_open": False, **status_after}), encoding="utf-8")
+    worker.tick()
+
+
+def test_live_close_records_estimated_r_for_win_and_loss(store, tmp_path):
+    _executed_ack(store)
+    _close_via_status(store, tmp_path, {"last_trade_result": "win", "updated_at": "2026.03.02 12:00:00"})
+    row = store.get_order_ack(SYMBOL, "2026.03.02T09:30")
+    assert (row["result"], row["pnl_r"], row["pnl_source"]) == ("win", 3.1, "estimated_from_rr")
+    _executed_ack(store, "2026.03.03T09:30", rr=3.0)
+    _close_via_status(store, tmp_path, {"last_trade_result": "loss", "updated_at": "2026.03.03 12:00:00"})
+    assert store.get_order_ack(SYMBOL, "2026.03.03T09:30")["pnl_r"] == -1.0
+    assert store.get_loss_streak(SYMBOL) == (1, "2026.03.03")
+
+
+def test_live_close_prefers_ea_reported_r(store, tmp_path):
+    _executed_ack(store)
+    _close_via_status(store, tmp_path, {"last_trade_result": "win", "last_close_r": 2.4})
+    row = store.get_order_ack(SYMBOL, "2026.03.02T09:30")
+    assert (row["pnl_r"], row["pnl_source"]) == (2.4, "ea_r")

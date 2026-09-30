@@ -63,7 +63,7 @@ from data.watcher import FileWatcher, WatchedFile
 from decision import entry_planner, live_gate, portfolio_risk, stop_engine, trade_lifecycle, trade_manager
 from decision.portfolio_risk import OpenPosition
 from execution import broker
-from execution.decision_engine import Order, evaluate_signal_and_log
+from decision.decision_engine import Order, evaluate_signal_and_log
 from filters import session_filter
 from levels import level_engine
 from scoring import probability
@@ -116,6 +116,13 @@ def _find_index(bars: list[Bar], bar_time_raw: str) -> Optional[int]:
         if bars[idx].bar_time_raw == bar_time_raw:
             return idx
     return None
+
+
+def _to_float(v: Any) -> Optional[float]:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
 
 
 def read_order_csv(path: Path) -> Optional[dict]:
@@ -269,6 +276,7 @@ class SymbolRunner:
         logger: Optional[PipelineLogger] = None, mt5_files_dir: Optional[Path] = None,
         dry_run: bool = False, book: Optional[PositionBook] = None,
         control: Optional[RuntimeControl] = None, bootstrapped: bool = False,
+        force_live: bool = False,
     ):
         if not dry_run and mt5_files_dir is None:
             raise ValueError("SymbolRunner(dry_run=False) потребує mt5_files_dir для запису _order.csv")
@@ -278,6 +286,9 @@ class SymbolRunner:
         self.logger = logger
         self.mt5_files_dir = Path(mt5_files_dir) if mt5_files_dir is not None else None
         self.dry_run = dry_run
+        # §16: live лише за ЯВНОЮ дією оператора — `symbol_mode='live'` (дашборд, після gate) або
+        # `--force-live` (обхід gate, лише свідомо). Без цього runner працює як dry-run (fail-closed).
+        self.force_live = force_live
         self.book = book if book is not None else PositionBook()
         self.control = control if control is not None else RuntimeControl()
 
@@ -289,6 +300,7 @@ class SymbolRunner:
         self._lock = threading.RLock()          # §19.3: усередині символу — послідовно
         self._awaiting: list[_Awaiting] = []
         self._cur_bar_time = ""                 # останній M15-бар, що обробляється (для decided_bar_time dry-run угод)
+        self._force_live_warned = False
         self._dryrun_start_marked = False       # Етап 5: час старту dry-run фіксуємо один раз за життя runner-а
 
     # ------------------------------ H1 / Модуль 2 ------------------------------
@@ -527,7 +539,9 @@ class SymbolRunner:
         symbol, cfg, logger = self.symbol, self.config, self.logger
         bar_time = cand.bar_time
         with self.store.critical_section():
-            daily = trade_manager.check_daily_limit_and_log(self.store, symbol, bar_time, cfg, logger)
+            daily = trade_manager.check_daily_limit_and_log(
+                self.store, symbol, bar_time, cfg, logger, dry_run=self._effective_dry_run(),
+            )
             portfolio = portfolio_risk.check_portfolio_limit_and_log(
                 self.book.positions(), symbol, cand.direction, daily.risk_pct_to_allocate,
                 cfg, bar_time, logger,
@@ -547,17 +561,27 @@ class SymbolRunner:
                 self._commit(decision.order, daily.risk_pct_to_allocate)
 
     def _effective_dry_run(self) -> bool:
-        """Прапорець --dry-run процесу АБО примусовий dry-run символу з дашборда
-        (`symbol_mode`). Дашборд може лише знизити режим до dry-run або зняти
-        своє обмеження — live-запис `_order.csv` без --dry-run процесу лишається
-        дефолтною поведінкою main.py."""
+        """Fail-closed (§16). Live-запис `_order.csv` можливий ЛИШЕ коли одночасно:
+        немає `--dry-run` процесу І (`symbol_mode='live'` виставлено оператором на дашборді
+        після gate АБО процес запущено з `--force-live`). Немає рядка `symbol_mode` або
+        SQLite недоступна -> dry-run, а не live."""
         if self.dry_run:
             return True
         try:
-            return self.store.get_symbol_mode(self.symbol) == "dry_run"
+            mode = self.store.get_symbol_mode(self.symbol)
         except sqlite3.Error:
-            log.exception("%s: не вдалось прочитати symbol_mode — працюємо за режимом запуску", self.symbol)
+            log.exception("%s: не вдалось прочитати symbol_mode — fail-closed: dry-run", self.symbol)
+            return True
+        if mode == "live":
             return False
+        if mode == "dry_run":
+            return True
+        if self.force_live:
+            if not self._force_live_warned:
+                log.warning("%s: --force-live — live БЕЗ перевірки gate (symbol_mode не задано)", self.symbol)
+                self._force_live_warned = True
+            return False
+        return True
 
     def _track_dryrun(self, m15: list[Bar]) -> None:
         """Етап 5 (п. 16): (1) фіксує час першого запуску dry-run по символу; (2) закриває
@@ -803,6 +827,28 @@ class ReconcileWorker(threading.Thread):
             return "win" if profit > 0 else "loss"
         return None
 
+    def _realized_r(self, status: dict, symbol: str, result: str) -> tuple[Optional[float], Optional[str]]:
+        """Реалізований R угоди: `last_close_r` з `_status.json`, якщо EA його дає; інакше ОЦІНКА
+        win=+rr (запланований), loss=-1. Оцінка не бачить time-stop/ручних закриттів — тому окремо
+        позначається `pnl_source`."""
+        r = status.get("last_close_r")
+        if isinstance(r, (int, float)) and not isinstance(r, bool):
+            return float(r), "ea_r"
+        if result == "loss":
+            return -1.0, "estimated_from_rr"
+        ack = self.store.get_latest_executed_ack(symbol)
+        rr = ack["rr"] if ack is not None and ack["result"] is None else None
+        return (float(rr), "estimated_from_rr") if rr is not None else (None, None)
+
+    def _loss_day(self, status: dict) -> str:
+        """День закриття угоди в часі брокера (YYYY.MM.DD): з `_status.json.updated_at`
+        ('2026.09.17 17:20:03'); якщо поля немає — поточний час, зсунутий на broker_gmt_offset_hours."""
+        upd = status.get("updated_at")
+        if isinstance(upd, str) and len(upd) >= 10 and upd[4] == "." and upd[7] == ".":
+            return upd[:10]
+        now_broker = datetime.now(timezone.utc) + timedelta(hours=self.config.broker_gmt_offset_hours)
+        return now_broker.strftime("%Y.%m.%d")
+
     def _track_close(self, symbol: str) -> None:
         status = broker.read_status_json(self.mt5_files_dir, symbol)
         if status is None:
@@ -815,8 +861,12 @@ class ReconcileWorker(threading.Thread):
             if result is None:
                 log.warning("%s: позицію закрито, але _status.json не містить результату угоди", symbol)
             else:
-                count = trade_manager.record_trade_result(self.store, symbol, result)
-                log.info("%s: угоду закрито (%s), збитків поспіль: %d", symbol, result, count)
+                count = trade_manager.record_trade_result(
+                    self.store, symbol, result, trading_day=self._loss_day(status), config=self.config,
+                )
+                pnl_r, src = self._realized_r(status, symbol, result)
+                self.store.record_trade_close(symbol, result, pnl_r, src)
+                log.info("%s: угоду закрито (%s, R=%s [%s]), збитків поспіль: %d", symbol, result, pnl_r, src, count)
 
     def run(self) -> None:
         log.info("Звірка виконання запущена (інтервал %.1f с)", self.interval)
@@ -866,7 +916,7 @@ def recover_state(
         if ack is None and not dry_run:
             age = now - datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
             if age <= timedelta(minutes=timeout_min):
-                store.record_order_written(symbol, bar_time)
+                store.record_order_written(symbol, bar_time, rr=_to_float(order.get("rr")))
                 trade_manager.record_trade_opened(store, symbol, bar_time, r_trade)
                 stats["orphans_recovered"] += 1
                 log.warning("%s: відновлено осиротілий наказ %s (crash між write_order_csv і ack)", symbol, bar_time)

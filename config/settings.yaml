@@ -24,6 +24,9 @@ levels:
   max_active_levels_per_symbol: 40   # верхня межа списку активних рівнів (п. 18)
   incremental_update_budget_sec: 5.0  # п. 19.4
 
+signals:
+  proximity_avg_bar_mult: 2.0   # [Інженерне рішення] бар атакує рівень, якщо дистанція діапазону до рівня <= mult * сер. розмір бару M15; 0 = вимкнено (буквально ТЗ)
+
 confirmation:
   impulse_k_min: 2.0            # I >= k*ADR (10.4)
   impulse_k_strong: 3.0

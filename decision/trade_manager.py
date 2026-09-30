@@ -59,16 +59,32 @@ class DailyLimitCheck:
     consecutive_losses: int
 
 
-def check_daily_limit(store: StateStore, symbol: str, bar_time_raw: str, config: AppConfig) -> DailyLimitCheck:
-    """Три умови по черзі (11.8): стоп після max_consecutive_losses ->
-    ліміт угод/день -> ліміт денного ризику. Перша умова, що провалилась,
-    визначає reason."""
+def _streak_blocks(count: int, last_loss_day: Optional[str], trading_day: str, max_losses: int) -> bool:
+    """11.8: `max_consecutive_losses` збитків поспіль -> стоп ДО НАСТУПНОГО ДНЯ. Стоп діє, поки
+    trading_day не пізніший за день останнього збитку. Невідомий день (застарілий рядок без
+    last_loss_day) -> консервативно блокуємо, як раніше."""
+    if count < max_losses:
+        return False
+    return last_loss_day is None or trading_day <= last_loss_day
+
+
+def check_daily_limit(
+    store: StateStore, symbol: str, bar_time_raw: str, config: AppConfig, dry_run: bool = False,
+) -> DailyLimitCheck:
+    """Три умови по черзі (11.8): стоп після max_consecutive_losses (до наступного дня) ->
+    ліміт угод/день -> ліміт денного ризику. Перша умова, що провалилась, визначає reason.
+    `dry_run=True`: ті самі ліміти, але з dry-run джерел (`dryrun_trades`), щоб dry-run не
+    приймав більше угод, ніж дозволив би live, і не чіпав live-лічильники."""
     trading_day = trading_day_from_bar_time(bar_time_raw)
-    consecutive = store.get_consecutive_losses(symbol)
-    used_risk, trades_count = store.get_daily_risk(symbol, trading_day)
+    if dry_run:
+        consecutive, last_loss_day = store.get_dryrun_loss_streak(symbol)
+        used_risk, trades_count = store.get_dryrun_daily(symbol, trading_day)
+    else:
+        consecutive, last_loss_day = store.get_loss_streak(symbol)
+        used_risk, trades_count = store.get_daily_risk(symbol, trading_day)
 
     max_losses = config.get("money_management", "max_consecutive_losses")
-    if consecutive >= max_losses:
+    if _streak_blocks(consecutive, last_loss_day, trading_day, max_losses):
         return DailyLimitCheck(False, "max_consecutive_losses_reached", 0.0, used_risk, trades_count, consecutive)
 
     max_trades = config.get("money_management", "trades_per_day")
@@ -85,12 +101,12 @@ def check_daily_limit(store: StateStore, symbol: str, bar_time_raw: str, config:
 
 def check_daily_limit_and_log(
     store: StateStore, symbol: str, bar_time_raw: str, config: AppConfig,
-    logger: Optional[PipelineLogger] = None,
+    logger: Optional[PipelineLogger] = None, dry_run: bool = False,
 ) -> DailyLimitCheck:
     """check_daily_limit() + рівно ОДИН запис Модуля 9 (п. 6.1). Значення
     береться з самого результату перевірки (не перечитується зі store вдруге —
     інакше лог міг би розійтись з рішенням)."""
-    res = check_daily_limit(store, symbol, bar_time_raw, config)
+    res = check_daily_limit(store, symbol, bar_time_raw, config, dry_run=dry_run)
     if logger:
         rho = daily_risk_pct(config)
         r_trade = risk_per_trade_pct(config)
@@ -103,8 +119,8 @@ def check_daily_limit_and_log(
                       res.used_risk_pct + r_trade <= rho + 1e-12),
                 Check("daily_risk_limit_pct", rho, "rho_day = mid(min, max)", True),
                 Check("trades_count", res.trades_count, f"< {max_trades}", res.trades_count < max_trades),
-                Check("consecutive_losses", res.consecutive_losses, f"< {max_losses}",
-                      res.consecutive_losses < max_losses),
+                Check("consecutive_losses", res.consecutive_losses, f"< {max_losses} (стоп діє до наступного дня)",
+                      res.reason != "max_consecutive_losses_reached"),
                 Check("max_consecutive_losses", max_losses, "config limit", True),
             ],
             result="passed" if res.allowed else "rejected",
@@ -123,8 +139,16 @@ def record_trade_opened(store: StateStore, symbol: str, bar_time_raw: str, risk_
     store.add_daily_risk(symbol, trading_day, risk_pct)
 
 
-def record_trade_result(store: StateStore, symbol: str, result: str) -> int:
-    """Тонка обгортка над store.record_trade_result — тут заради 11.8
-    ('max_consecutive_losses поспіль -> стоп') як точки виклику з
-    trade_manager, а не напряму зі store деінде в коді."""
-    return store.record_trade_result(symbol, result)
+def record_trade_result(
+    store: StateStore, symbol: str, result: str,
+    trading_day: Optional[str] = None, config: Optional[AppConfig] = None,
+) -> int:
+    """Обгортка над store.record_trade_result (точка виклику 11.8). Якщо попередній стоп
+    (>= max_consecutive_losses) належить ВЧОРАШНЬОМУ або ранішому дню — серія починається заново,
+    інакше після стопу лічильник ніколи б не скидався (нових угод немає, виграш неможливий)."""
+    if trading_day and config is not None and result == "loss":
+        count, last_day = store.get_loss_streak(symbol)
+        max_losses = config.get("money_management", "max_consecutive_losses")
+        if count >= max_losses and last_day is not None and trading_day > last_day:
+            store.reset_consecutive_losses(symbol)
+    return store.record_trade_result(symbol, result, trading_day)

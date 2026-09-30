@@ -79,3 +79,88 @@ def test_record_trade_result_delegates_to_store(config, store):
     assert n == 1
     n2 = record_trade_result(store, "EURUSD", "win")
     assert n2 == 0
+
+
+# --------------------------------------------------------------------
+# Fix-крок 2: стоп після збитків діє ДО НАСТУПНОГО ДНЯ + ліміти в dry-run
+# --------------------------------------------------------------------
+
+def _lose(store, config, symbol, day, n):
+    for _ in range(n):
+        record_trade_result(store, symbol, "loss", trading_day=day, config=config)
+
+
+def test_loss_streak_stop_applies_same_day_and_lifts_next_day(store, config):
+    n = config.get("money_management", "max_consecutive_losses")
+    _lose(store, config, "EURUSD", "2026.09.17", n)
+    assert not check_daily_limit(store, "EURUSD", "2026.09.17T18:00", config).allowed
+    assert check_daily_limit(store, "EURUSD", "2026.09.17T18:00", config).reason == "max_consecutive_losses_reached"
+    nxt = check_daily_limit(store, "EURUSD", "2026.09.18T09:00", config)
+    assert nxt.allowed                                            # раніше блокувалось назавжди
+
+
+def test_new_loss_next_day_restarts_streak_from_one(store, config):
+    n = config.get("money_management", "max_consecutive_losses")
+    _lose(store, config, "EURUSD", "2026.09.17", n)
+    assert record_trade_result(store, "EURUSD", "loss", trading_day="2026.09.18", config=config) == 1
+    assert check_daily_limit(store, "EURUSD", "2026.09.18T12:00", config).allowed
+
+
+def test_legacy_streak_without_day_stays_blocked(store, config):
+    n = config.get("money_management", "max_consecutive_losses")
+    for _ in range(n):
+        store.record_trade_result("EURUSD", "loss")                # старий виклик без дня
+    assert not check_daily_limit(store, "EURUSD", "2026.09.20T09:00", config).allowed
+
+
+def test_win_clears_streak_day(store, config):
+    _lose(store, config, "EURUSD", "2026.09.17", 2)
+    record_trade_result(store, "EURUSD", "win", trading_day="2026.09.17", config=config)
+    assert store.get_loss_streak("EURUSD") == (0, None)
+
+
+def _dry_trade(store, symbol, bar_time, risk_pct, pnl_r=None, exit_bar_time=None):
+    store.record_dryrun_trade(symbol, bar_time, bar_time, -1, "rebound", 1.1, 1.101, 1.097, 3.0, risk_pct, 0.5, 0.5)
+    if pnl_r is not None:
+        store.close_dryrun_trade(symbol, bar_time, exit_bar_time or bar_time, 1.1, "stop_loss", pnl_r)
+
+
+def test_dryrun_daily_trade_count_limit_and_isolation_from_live_counters(store, config):
+    n = config.get("money_management", "trades_per_day")
+    r = risk_per_trade_pct(config)
+    for i in range(n):
+        _dry_trade(store, "EURUSD", f"2026.09.17T{9 + i:02d}:00", r)
+    res = check_daily_limit(store, "EURUSD", "2026.09.17T20:00", config, dry_run=True)
+    assert not res.allowed and res.reason == "daily_trade_count_reached"
+    assert check_daily_limit(store, "EURUSD", "2026.09.17T20:00", config).allowed      # live-лічильники чисті
+    assert check_daily_limit(store, "EURUSD", "2026.09.18T09:00", config, dry_run=True).allowed
+
+
+def test_dryrun_loss_streak_blocks_then_lifts_next_day(store, config):
+    n = config.get("money_management", "max_consecutive_losses")
+    for i in range(n):
+        _dry_trade(store, "EURUSD", f"2026.09.17T{9 + i:02d}:00", 0.0001, pnl_r=-1.0,
+                   exit_bar_time=f"2026.09.17T{9 + i:02d}:30")
+    blocked = check_daily_limit(store, "EURUSD", "2026.09.17T20:00", config, dry_run=True)
+    assert blocked.reason in ("max_consecutive_losses_reached",)
+    assert check_daily_limit(store, "EURUSD", "2026.09.18T09:00", config, dry_run=True).allowed
+
+
+def test_dryrun_win_breaks_streak(store, config):
+    _dry_trade(store, "EURUSD", "2026.09.17T09:00", 0.0001, pnl_r=-1.0, exit_bar_time="2026.09.17T09:30")
+    _dry_trade(store, "EURUSD", "2026.09.17T10:00", 0.0001, pnl_r=3.0, exit_bar_time="2026.09.17T10:30")
+    assert store.get_dryrun_loss_streak("EURUSD")[0] == 0
+
+
+def test_old_db_gets_last_loss_day_column(tmp_path):
+    import sqlite3
+    db = tmp_path / "old.db"
+    c = sqlite3.connect(db)
+    c.execute("CREATE TABLE consecutive_losses (symbol TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, "
+              "last_trade_result TEXT, updated_at TEXT NOT NULL)")
+    c.execute("INSERT INTO consecutive_losses VALUES ('EURUSD', 2, 'loss', 'x')")
+    c.commit(); c.close()
+    StateStore.reset_instance_for_tests()
+    s = StateStore.instance(db)
+    assert s.get_loss_streak("EURUSD") == (2, None)               # дані збережено, колонку додано
+    StateStore.reset_instance_for_tests()

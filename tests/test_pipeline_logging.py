@@ -17,7 +17,7 @@ from config.symbol_configs import AppConfig, DEFAULT_CONFIG_PATH
 from data.loader import Bar
 from decision import entry_planner, portfolio_risk, stop_engine, trade_lifecycle, trade_manager
 from execution import broker
-from execution.decision_engine import Order, evaluate_signal_and_log
+from decision.decision_engine import Order, evaluate_signal_and_log
 from filters.session_filter import is_session_blocked_and_log
 from levels import level_engine
 from scoring.probability import compute_probability_and_log

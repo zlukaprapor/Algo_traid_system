@@ -760,6 +760,15 @@ def main(argv: Optional[list[str]] = None, backtest_fn: BacktestFn = default_bac
             print(("ПОТРІБНО: " if due else "НЕ ПОТРІБНО: ") + why)
             return 0
 
+        if args.check_staleness:
+            # РЕАЛІЗОВАНІ R живих угод мають пріоритет над симуляцією, якщо їх достатньо для вікна
+            realized = store.list_realized_r(limit=max(cs.staleness_window_trades, 1) * 4)
+            if len(realized) >= cs.staleness_window_trades:
+                res = evaluate_staleness(realized, cs.staleness_window_trades, cs.staleness_expectancy_min)
+                set_staleness_flag(store, res)
+                print(("ЗАСТАРІЛО [реалізовані R]: " if res.stale else "ОК [реалізовані R]: ") + res.reason)
+                return 0
+
         files_dir = args.files_dir or Path(os.path.expanduser(os.environ.get("MT5_FILES_DIR") or str(config.mt5_files_dir)))
         if not files_dir.is_dir():
             log.error("Директорія з CSV не існує: %s", files_dir)

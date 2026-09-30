@@ -1,0 +1,120 @@
+"""Діагностика: чому бектест дає 0 угод. Воронка відсіву на вікні історії.
+
+    python tools/diag_funnel.py --symbol EURUSD --files-dir "<MT5 Files>" --days 365
+    python tools/diag_funnel.py --symbol EURUSD --files-dir "<MT5 Files>" --days 365 --eps 15 --sl-offset 15
+
+--eps / --sl-offset перевизначають levels.eps_points / risk.sl_tech_offset_points (лише в пам'яті,
+settings.yaml не змінюється).
+"""
+import argparse, os, sys, tempfile
+from datetime import timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from backtest.calibrate import load_symbol_data, slice_bars
+from backtest import engine as _engine
+from backtest.engine import run_backtest
+from collections import Counter
+from config.symbol_configs import DEFAULT_CONFIG_PATH, AppConfig
+from state.store import StateStore
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--symbol", default="EURUSD")
+ap.add_argument("--files-dir", type=Path, default=None)
+ap.add_argument("--days", type=int, default=365)
+ap.add_argument("--eps", type=float, default=None)
+ap.add_argument("--sl-offset", type=float, default=None)
+a = ap.parse_args()
+
+cfg = AppConfig.load(DEFAULT_CONFIG_PATH)
+ov = {}
+if a.eps is not None:
+    ov[("levels", "eps_points")] = a.eps
+if a.sl_offset is not None:
+    ov[("risk", "sl_tech_offset_points")] = a.sl_offset
+if ov:
+    cfg = cfg.with_overrides(ov)
+
+files_dir = a.files_dir or Path(os.path.expanduser(os.environ.get("MT5_FILES_DIR") or str(cfg.mt5_files_dir)))
+h1, m15 = load_symbol_data(cfg, [a.symbol], files_dir)[a.symbol]
+end = m15[-1].bar_time_dt + timedelta(minutes=15)
+start = end - timedelta(days=a.days)
+warm = int(cfg.get("calibration", "warmup_days"))
+h1s, m15s = slice_bars(h1, m15, start, end, warm)
+sc = cfg.symbol(a.symbol)
+print(f"{a.symbol}: M15 {len(m15s)} барів, H1 {len(h1s)} (з прогрівом {warm} дн)")
+print(f"eps = {sc.price_delta(cfg.get('levels','eps_points')):.6f} у цінi, "
+      f"sl_offset = {sc.price_delta(cfg.get('risk','sl_tech_offset_points')):.6f}")
+
+_cnt = Counter()
+_orig = _engine.pattern_classifier.classify_pattern
+def _wrap(*args, **kw):
+    _cnt['classify_calls'] += 1
+    r = _orig(*args, **kw)
+    if r:
+        _cnt['candidates'] += 1
+        _cnt[f'candidate_{r.signal_type}'] += 1
+    return r
+_engine.pattern_classifier.classify_pattern = _wrap
+
+# Розподіл імпульсу серед переможців tie-break (ті, що доходять до Модуля 4)
+_imp_adr, _imp_bar, _adr_vals = [], [], []
+_orig_confirm = _engine.confirm_and_log
+def _confirm_wrap(winner, m15_bars, h1_bars, config, symbol, logger=None, adr=None):
+    res = _orig_confirm(winner, m15_bars, h1_bars, config, symbol, logger, adr=adr)
+    if res.status != "pending" and adr:
+        i = winner.signal_index
+        best_I = res.impulse_strength * adr
+        lo = max(0, i - 20)
+        bars_ = m15_bars[lo:i] or [m15_bars[i]]
+        avg_bar = sum(b.high - b.low for b in bars_) / len(bars_)
+        _imp_adr.append(res.impulse_strength)
+        _imp_bar.append(best_I / avg_bar if avg_bar else 0.0)
+        _adr_vals.append(adr)
+    return res
+_engine.confirm_and_log = _confirm_wrap
+
+def _pct(xs, qs=(50, 75, 90, 95, 99, 100)):
+    xs = sorted(xs)
+    return {q: round(xs[min(len(xs) - 1, int(len(xs) * q / 100))], 3) for q in qs} if xs else {}
+
+with tempfile.TemporaryDirectory() as d:
+    store = StateStore(Path(d) / "diag.db")
+    try:
+        res = run_backtest(a.symbol, h1s, m15s, cfg, store)
+        lv = store.get_active_levels(a.symbol)
+        print(f"активних рівнів у кінці: {len(lv)}")
+        print("рівні (ціна, тип, дотики, сила):")
+        for r in list(lv)[:8]:
+            print("  ", {k: r[k] for k in r.keys() if k in ("price","level_type","touches","strength")})
+        last = m15s[-1].close
+        first = m15s[0].close
+        prices = sorted(r["price"] for r in lv)
+        if prices:
+            near = min(prices, key=lambda x: abs(x - last))
+            print(f"ціна: початок вікна {first:.5f}, кінець {last:.5f}; діапазон вікна "
+                  f"{min(b.low for b in m15s):.5f}..{max(b.high for b in m15s):.5f}")
+            print(f"рівні: {prices[0]:.5f}..{prices[-1]:.5f}; найближчий до кінцевої ціни {near:.5f} "
+                  f"(відстань {abs(near-last)/sc.point_size/10:.0f} піпсів); "
+                  f"у межах 50 піпсів від ціни: {sum(abs(x-last) <= 50*10*sc.point_size for x in prices)}")
+        print(f"classify_pattern викликів: {_cnt['classify_calls']}; кандидатів: {_cnt['candidates']}")
+        for k in sorted(k for k in _cnt if k.startswith("candidate_")):
+            print(f"   {k[10:]}: {_cnt[k]}")
+        if _imp_adr:
+            avg_adr_pips = sum(_adr_vals) / len(_adr_vals) / sc.point_size / 10
+            print(f"переможців дійшло до підтвердження: {len(_imp_adr)}; середній ADR ≈ {avg_adr_pips:.0f} піпсів")
+            print(f"  імпульс у ADR     (I/ADR), процентилі: {_pct(_imp_adr)}")
+            print(f"  імпульс у сер.барі M15 (I/avg_bar), процентилі: {_pct(_imp_bar)}")
+            for k in (0.25, 0.5, 1.0, 2.0):
+                print(f"  частка з I/ADR >= {k}: {sum(x >= k for x in _imp_adr) / len(_imp_adr):.1%}")
+            for k in (1.0, 2.0, 3.0, 4.0):
+                print(f"  частка з I/avg_bar >= {k}: {sum(x >= k for x in _imp_bar) / len(_imp_bar):.1%}")
+        print(f"угод: {len(res.trades)}; відкрито в кінці: {res.open_at_end}")
+        print("воронка відсіву (причина -> к-сть):")
+        for k, v in sorted(res.rejected_counts.items(), key=lambda kv: -kv[1]):
+            print(f"  {k}: {v}")
+        if res.trades:
+            r = [t.pnl_r for t in res.trades]
+            print(f"expectancy {sum(r)/len(r):.3f} R, WR {sum(x>0 for x in r)/len(r):.1%}")
+    finally:
+        store.close()

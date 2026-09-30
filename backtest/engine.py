@@ -49,7 +49,7 @@ from decision import entry_planner, portfolio_risk, trade_lifecycle, trade_manag
 from decision.stop_engine import (
     check_atr_suitability, check_gas_tank, compute_stop, is_new_local_extreme, log_stop_evaluation,
 )
-from execution.decision_engine import Order, evaluate_signal_and_log
+from decision.decision_engine import Order, evaluate_signal_and_log
 from filters.session_filter import is_session_blocked_and_log
 from levels import level_engine
 from scoring.probability import compute_probability_and_log

@@ -16,7 +16,7 @@ from dashboard import data_access as da
 from data.loader import Bar
 from decision import live_gate
 from decision.live_gate import CRIT_DAYS, CRIT_DRAWDOWN, CRIT_TRADES, check_gate_criteria, max_drawdown
-from execution.decision_engine import Order
+from decision.decision_engine import Order
 from state.store import StateStore
 
 SYMBOL = "EURUSD"

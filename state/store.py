@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS consecutive_losses (
   symbol TEXT PRIMARY KEY,
   count INTEGER NOT NULL DEFAULT 0,
   last_trade_result TEXT,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  last_loss_day TEXT               -- YYYY.MM.DD (час брокера) останнього збитку: стоп діє лише в цей день (11.8)
 );
 
 CREATE TABLE IF NOT EXISTS active_levels (
@@ -70,6 +71,11 @@ CREATE TABLE IF NOT EXISTS order_acks (
   status TEXT NOT NULL DEFAULT 'pending',
   ticket INTEGER,
   resolved_at TEXT,
+  rr REAL,                         -- запланований RR наказу (для оцінки R виграшу)
+  result TEXT,                     -- 'win' | 'loss' після закриття позиції
+  pnl_r REAL,                      -- реалізований результат в R (див. pnl_source)
+  pnl_source TEXT,                 -- 'ea_r' (EA дав R) | 'estimated_from_rr' (win=+rr, loss=-1)
+  closed_at TEXT,
   PRIMARY KEY (symbol, bar_time)
 );
 
@@ -180,6 +186,7 @@ class StateStore:
             self._conn.execute("PRAGMA journal_mode=WAL;")
             self._conn.execute("PRAGMA foreign_keys=ON;")
             self._conn.executescript(SCHEMA)
+            self._migrate()
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
@@ -233,31 +240,87 @@ class StateStore:
 
     # ---------------- consecutive_losses ----------------
 
+    def _migrate(self) -> None:
+        """Легкі міграції для БД, створених старішими версіями (CREATE IF NOT EXISTS колонок не додає)."""
+        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(consecutive_losses)").fetchall()}
+        if "last_loss_day" not in cols:
+            self._conn.execute("ALTER TABLE consecutive_losses ADD COLUMN last_loss_day TEXT")
+        ack_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(order_acks)").fetchall()}
+        for name, decl in (("rr", "REAL"), ("result", "TEXT"), ("pnl_r", "REAL"),
+                           ("pnl_source", "TEXT"), ("closed_at", "TEXT")):
+            if name not in ack_cols:
+                self._conn.execute(f"ALTER TABLE order_acks ADD COLUMN {name} {decl}")
+
+    def get_loss_streak(self, symbol: str) -> tuple[int, Optional[str]]:
+        """(збитків поспіль, день останнього збитку YYYY.MM.DD | None)."""
+        row = self._conn.execute(
+            "SELECT count, last_loss_day FROM consecutive_losses WHERE symbol=?", (symbol,)
+        ).fetchone()
+        return (row["count"], row["last_loss_day"]) if row else (0, None)
+
+    def reset_consecutive_losses(self, symbol: str) -> None:
+        with self.transaction() as conn:
+            conn.execute(
+                "UPDATE consecutive_losses SET count=0, last_loss_day=NULL, updated_at=? WHERE symbol=?",
+                (_utcnow_iso(), symbol),
+            )
+
+    def get_dryrun_daily(self, symbol: str, trading_day: str) -> tuple[float, int]:
+        """(сума risk_pct, кількість) dry-run угод із сигналом у цей торговий день — дзеркало
+        daily_risk_counters для dry-run (спільні live-лічильники dry-run НЕ чіпає)."""
+        row = self._conn.execute(
+            "SELECT COALESCE(SUM(risk_pct), 0) AS r, COUNT(*) AS n FROM dryrun_trades "
+            "WHERE symbol=? AND substr(bar_time, 1, 10)=?", (symbol, trading_day),
+        ).fetchone()
+        return float(row["r"]), int(row["n"])
+
+    def get_dryrun_loss_streak(self, symbol: str) -> tuple[int, Optional[str]]:
+        """Збитки поспіль серед ЗАКРИТИХ dry-run угод (pnl_r <= 0 = збиток, як у live
+        `_result_from_status`) і день останнього збитку (за exit_bar_time)."""
+        rows = self._conn.execute(
+            "SELECT pnl_r, exit_bar_time FROM dryrun_trades WHERE symbol=? AND status='closed' "
+            "ORDER BY exit_bar_time DESC, bar_time DESC", (symbol,),
+        ).fetchall()
+        count, last_day = 0, None
+        for r in rows:
+            if r["pnl_r"] is not None and r["pnl_r"] <= 0:
+                count += 1
+                last_day = last_day or (r["exit_bar_time"] or "")[:10] or None
+            else:
+                break
+        return count, last_day
+
     def get_consecutive_losses(self, symbol: str) -> int:
         row = self._conn.execute(
             "SELECT count FROM consecutive_losses WHERE symbol=?", (symbol,)
         ).fetchone()
         return row["count"] if row else 0
 
-    def record_trade_result(self, symbol: str, result: str) -> int:
-        """result: 'win' | 'loss'. Повертає новий лічильник поспіль-збитків."""
+    def record_trade_result(self, symbol: str, result: str, trading_day: Optional[str] = None) -> int:
+        """result: 'win' | 'loss'. Повертає новий лічильник поспіль-збитків.
+        `trading_day` (YYYY.MM.DD, час брокера) — день збитку; за ним стоп 11.8 знімається наступного дня."""
         if result not in ("win", "loss"):
             raise ValueError("result має бути 'win' або 'loss'")
         with self.transaction() as conn:
             row = conn.execute(
-                "SELECT count FROM consecutive_losses WHERE symbol=?", (symbol,)
+                "SELECT count, last_loss_day FROM consecutive_losses WHERE symbol=?", (symbol,)
             ).fetchone()
             new_count = (row["count"] + 1) if (result == "loss" and row) else (1 if result == "loss" else 0)
+            if result == "loss":
+                loss_day = trading_day or (row["last_loss_day"] if row else None)
+            else:
+                loss_day = None
             conn.execute(
                 """
-                INSERT INTO consecutive_losses (symbol, count, last_trade_result, updated_at)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO consecutive_losses (symbol, count, last_trade_result, updated_at, last_loss_day)
+                VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(symbol) DO UPDATE SET
                     count = excluded.count,
                     last_trade_result = excluded.last_trade_result,
-                    updated_at = excluded.updated_at
+                    updated_at = excluded.updated_at,
+                    last_loss_day = excluded.last_loss_day
                 """,
-                (symbol, new_count, result, _utcnow_iso()),
+                (symbol, new_count, result, _utcnow_iso(), loss_day),
             )
             return new_count
 
@@ -374,16 +437,47 @@ class StateStore:
 
     # ---------------- order_acks (п. 4.1) ----------------
 
-    def record_order_written(self, symbol: str, bar_time: str) -> None:
+    def record_order_written(self, symbol: str, bar_time: str, rr: Optional[float] = None) -> None:
         with self.transaction() as conn:
             conn.execute(
                 """
-                INSERT INTO order_acks (symbol, bar_time, order_written_at, status)
-                VALUES (?, ?, ?, 'pending')
+                INSERT INTO order_acks (symbol, bar_time, order_written_at, status, rr)
+                VALUES (?, ?, ?, 'pending', ?)
                 ON CONFLICT(symbol, bar_time) DO NOTHING
                 """,
-                (symbol, bar_time, _utcnow_iso()),
+                (symbol, bar_time, _utcnow_iso(), rr),
             )
+
+    def record_trade_close(
+        self, symbol: str, result: str, pnl_r: Optional[float], source: Optional[str],
+    ) -> Optional[str]:
+        """Записує результат у НАЙНОВІШИЙ виконаний ack символу, що ще не має результату.
+        Повертає його bar_time (або None, якщо такого ack немає). Ідемпотентно: закритий ack не чіпається."""
+        if result not in ("win", "loss"):
+            raise ValueError("result має бути 'win' або 'loss'")
+        with self.transaction() as conn:
+            row = conn.execute(
+                "SELECT bar_time FROM order_acks WHERE symbol=? AND status='executed' AND result IS NULL "
+                "ORDER BY order_written_at DESC LIMIT 1", (symbol,),
+            ).fetchone()
+            if row is None:
+                return None
+            conn.execute(
+                "UPDATE order_acks SET result=?, pnl_r=?, pnl_source=?, closed_at=? WHERE symbol=? AND bar_time=?",
+                (result, pnl_r, source, _utcnow_iso(), symbol, row["bar_time"]),
+            )
+            return row["bar_time"]
+
+    def list_realized_r(self, symbol: Optional[str] = None, limit: int = 1000) -> list[float]:
+        """Реалізовані R живих угод (від найновіших до найстаріших -> повертаємо в хронологічному порядку)."""
+        q = "SELECT pnl_r FROM order_acks WHERE pnl_r IS NOT NULL"
+        args: list = []
+        if symbol:
+            q += " AND symbol=?"
+            args.append(symbol)
+        q += " ORDER BY closed_at DESC LIMIT ?"
+        args.append(int(limit))
+        return [float(r["pnl_r"]) for r in reversed(self._conn.execute(q, args).fetchall())]
 
     def resolve_order_ack(self, symbol: str, bar_time: str, status: str, ticket: int | None = None) -> None:
         if status not in ("executed", "presumed_rejected_by_ea"):

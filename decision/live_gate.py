@@ -193,7 +193,7 @@ def ensure_dryrun_started(store: StateStore, symbol: str) -> bool:
 def record_dryrun_trade(
     store: StateStore, order, decided_bar_time: str, risk_pct: float,
 ) -> bool:
-    """Запис угоди, що пройшла повний пайплайн у dry-run (`order` — execution.decision_engine.Order).
+    """Запис угоди, що пройшла повний пайплайн у dry-run (`order` — decision.decision_engine.Order).
     `decided_bar_time` — останній M15-бар на момент рішення. Ідемпотентно по (symbol, bar_time)."""
     return store.record_dryrun_trade(
         order.symbol, order.bar_time, decided_bar_time, int(order.direction), order.signal_type,
