@@ -185,6 +185,33 @@ def _simulate_trade_outcome(
     return None, len(m15_bars) - 1
 
 
+def find_limit_fill_index(
+    direction: int, entry_price: float, take_profit: float, entry_bar_time: str,
+    m15_bars: list[Bar], start_index: int, config: AppConfig,
+) -> tuple[Optional[int], str]:
+    """[Етап 6, усунення lookahead] Ліміт-вхід на P_entry=L.
+
+    Наказ існує лише з `start_index` (перший бар ПІСЛЯ вікна підтвердження — раніше угода
+    стартувала з бару сигналу+1, тобто всередині вікна, яке Модуль 4 вже «підглянув»).
+    Виконується на першому барі, де ціна досягла L (long: low <= L; short: high >= L).
+    Скасовується, якщо ціна дійшла до TP, не торкнувшись L, або сплив дедлайн life-cycle.
+    Повертає (індекс бару виконання | None, причина: filled/tp_before_fill/expired_before_fill/data_end).
+    На самому барі виконання SL/TP далі оцінюються песимістично (SL першим) у _simulate_trade_outcome.
+    """
+    deadline = trade_lifecycle.compute_deadline(entry_bar_time, config)
+    for k in range(start_index, len(m15_bars)):
+        bar = m15_bars[k]
+        filled = bar.low <= entry_price if direction > 0 else bar.high >= entry_price
+        if filled:
+            return k, "filled"
+        ran_away = bar.high >= take_profit if direction > 0 else bar.low <= take_profit
+        if ran_away:
+            return None, "tp_before_fill"
+        if trade_lifecycle.is_expired(bar.bar_time_raw, deadline):
+            return None, "expired_before_fill"
+    return None, "data_end"
+
+
 # Публічне ім'я: той самий симулятор SL/TP/time_stop застосовує dry-run gate (Етап 5, п. 16)
 # до живого потоку M15-барів — щоб PnL dry-run був порівнянний з бектестом.
 simulate_trade_outcome = _simulate_trade_outcome
@@ -283,20 +310,35 @@ def _process_signal(
     if not decision.accepted:
         return None, decision.reason, j + 1
 
+    w_confirm = int(config.get("confirmation", "confirmation_window_bars"))
+    fill_index, fill_status = find_limit_fill_index(
+        winner.direction, plan.entry_price, plan.take_profit, winner.bar_time,
+        m15_bars, j + w_confirm + 1, config,
+    )
+    if fill_index is None:
+        if fill_status == "data_end":
+            return None, "still_open_at_data_end", len(m15_bars)
+        return None, f"order_{fill_status}", j + 1
+
     trade_manager.record_trade_opened(store, symbol, winner.bar_time, daily_check.risk_pct_to_allocate)
     closed, last_index = _simulate_trade_outcome(
         symbol=symbol, direction=winner.direction, signal_type=winner.signal_type,
         entry_bar_time=winner.bar_time, entry_price=plan.entry_price, stop_loss=stop.sl,
         take_profit=plan.take_profit, delta_sl=stop.delta_sl, rr_planned=plan.rr,
         ml_probability=prob.ml_probability, tau=prob.tau,
-        m15_bars=m15_bars, start_index=j + 1, config=config,
+        m15_bars=m15_bars, start_index=fill_index, config=config,
     )
     if closed is not None:
         closed = replace(
             closed, level_strength=level_strength, impulse_strength=confirmation.impulse_strength,
             approach_bias=winner.approach_bias,
         )
-        trade_manager.record_trade_result(store, symbol, "win" if closed.pnl_r > 0 else "loss")
+        # День збитку обов'язковий: без нього last_loss_day=None, і стоп max_consecutive_losses
+        # (11.8) не знімається ніколи — символ блокувався до кінця бектесту (виявлено на Етапі 6).
+        trade_manager.record_trade_result(
+            store, symbol, "win" if closed.pnl_r > 0 else "loss",
+            trading_day=trade_manager.trading_day_from_bar_time(closed.exit_bar_time), config=config,
+        )
         return closed, "accepted", last_index + 1
     return None, "still_open_at_data_end", len(m15_bars)
 

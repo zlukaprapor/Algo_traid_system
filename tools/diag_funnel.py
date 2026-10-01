@@ -18,6 +18,59 @@ from collections import Counter
 from config.symbol_configs import DEFAULT_CONFIG_PATH, AppConfig
 from state.store import StateStore
 
+
+import random
+from collections import defaultdict
+from backtest.engine import simulate_trade_outcome
+
+
+def _mean(xs):
+    return sum(xs) / len(xs) if xs else float("nan")
+
+
+def _trade_report(trades, m15s, cfg, sc):
+    pip = sc.point_size * 10
+    print("\n=== РОЗБІР УГОД ===")
+    rr = [t.rr_planned for t in trades]
+    sl_pips = [abs(t.entry_price - t.stop_loss) / pip for t in trades]
+    tp_pips = [abs(t.take_profit - t.entry_price) / pip for t in trades]
+    print(f"угод {len(trades)}; план RR: сер. {_mean(rr):.2f}, медіана {sorted(rr)[len(rr)//2]:.2f}, макс {max(rr):.1f}")
+    print(f"стоп (піпси): сер. {_mean(sl_pips):.1f}, медіана {sorted(sl_pips)[len(sl_pips)//2]:.1f}; "
+          f"до TP (піпси): сер. {_mean(tp_pips):.1f}, медіана {sorted(tp_pips)[len(tp_pips)//2]:.1f}")
+    print(f"беззбитковий WR при сер. RR={_mean(rr):.2f}: {1/(1+_mean(rr)):.1%}")
+    by = defaultdict(list)
+    for t in trades:
+        by[("exit", t.exit_reason)].append(t.pnl_r)
+        by[("тип", t.signal_type)].append(t.pnl_r)
+        by[("напрям", "long" if t.direction > 0 else "short")].append(t.pnl_r)
+    for (kind, name), v in sorted(by.items()):
+        print(f"  {kind:7s} {name:22s} n={len(v):4d}  exp={_mean(v):+.3f}R  WR={sum(x > 0 for x in v)/len(v):.1%}")
+
+    # Контроль: ТА САМА геометрія (SL/TP-відстані, напрям), але вхід на випадковому барі за ринком (close).
+    rng = random.Random(1)
+    null_r, null_exits = [], defaultdict(int)
+    idxs = list(range(30, len(m15s) - 40))
+    for t in trades:
+        d = abs(t.entry_price - t.stop_loss)
+        tpd = abs(t.take_profit - t.entry_price)
+        for _ in range(10):
+            k = rng.choice(idxs)
+            e = m15s[k].close
+            sl = e - t.direction * d
+            tp = e + t.direction * tpd
+            tr, _ = simulate_trade_outcome(
+                symbol="X", direction=t.direction, signal_type="null", entry_bar_time=m15s[k].bar_time_raw,
+                entry_price=e, stop_loss=sl, take_profit=tp, delta_sl=d, rr_planned=tpd / d,
+                ml_probability=0.0, tau=0.0, m15_bars=m15s, start_index=k + 1, config=cfg,
+            )
+            if tr:
+                null_r.append(tr.pnl_r)
+                null_exits[tr.exit_reason] += 1
+    if null_r:
+        print(f"\nКОНТРОЛЬ (випадковий вхід, та сама геометрія і правила виходу): n={len(null_r)} "
+              f"exp={_mean(null_r):+.3f}R WR={sum(x > 0 for x in null_r)/len(null_r):.1%} виходи={dict(null_exits)}")
+        print("  -> якщо контроль ≈ стратегії, переваги у сигналу немає: різницю дає геометрія/правила виходу.")
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--symbol", default="EURUSD")
 ap.add_argument("--files-dir", type=Path, default=None)
@@ -124,5 +177,6 @@ with tempfile.TemporaryDirectory() as d:
         if res.trades:
             r = [t.pnl_r for t in res.trades]
             print(f"expectancy {sum(r)/len(r):.3f} R, WR {sum(x>0 for x in r)/len(r):.1%}")
+            _trade_report(res.trades, m15s, cfg, sc)
     finally:
         store.close()

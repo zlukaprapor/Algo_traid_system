@@ -4,15 +4,11 @@
     <option name="autoReloadType" value="ALL" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="89b5ace1-1996-4dc6-a37a-a1ac949dfa5f" name="Changes" comment="add fix 1">
+    <list default="true" id="89b5ace1-1996-4dc6-a37a-a1ac949dfa5f" name="Changes" comment="add fix 2 Блокування після 3 збитків&#10;Модуль 2: рівні тепер перераховуються раз на ~тиждень.&#10;Модуль 4: імпульс міряється в середніх барах M15, а не в ADR.">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/backtest/engine.py" beforeDir="false" afterPath="$PROJECT_DIR$/backtest/engine.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/config/settings.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/config/settings.yaml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/levels/level_engine.py" beforeDir="false" afterPath="$PROJECT_DIR$/levels/level_engine.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/signals/confirmation.py" beforeDir="false" afterPath="$PROJECT_DIR$/signals/confirmation.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/state/store.py" beforeDir="false" afterPath="$PROJECT_DIR$/state/store.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tests/test_confirmation.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_confirmation.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tests/test_level_engine.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_level_engine.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/test_backtest_engine.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_backtest_engine.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/test_pipeline_logging.py" beforeDir="false" afterPath="$PROJECT_DIR$/tests/test_pipeline_logging.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/tools/diag_funnel.py" beforeDir="false" afterPath="$PROJECT_DIR$/tools/diag_funnel.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
@@ -65,15 +61,15 @@
       <entry key="S30" value="1.0" />
       <entry key="S60" value="1.0" />
       <entry key="M2" value="1.0" />
-      <entry key="M5" value="1.0000000000249802" />
-      <entry key="M10" value="1.0000098466894336" />
-      <entry key="M15" value="1.000740340187283" />
-      <entry key="M30" value="1.0616082370804876" />
-      <entry key="H1" value="1.6714793173836098" />
-      <entry key="H2" value="4.03526690831187" />
-      <entry key="H4" value="9.523877723775138" />
-      <entry key="D1" value="25.58747691584645" />
-      <entry key="W1" value="30.979688890230296" />
+      <entry key="M5" value="1.0" />
+      <entry key="M10" value="1.0" />
+      <entry key="M15" value="1.0" />
+      <entry key="M30" value="1.0000000000004743" />
+      <entry key="H1" value="1.0000011172965309" />
+      <entry key="H2" value="1.0032991798228112" />
+      <entry key="H4" value="1.272320710623739" />
+      <entry key="D1" value="15.149418999995966" />
+      <entry key="W1" value="29.465675954811594" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -82,17 +78,17 @@
       <entry key="S5" value="0.0" />
       <entry key="S10" value="0.0" />
       <entry key="S30" value="0.0" />
-      <entry key="S60" value="3.060984313373734E-179" />
-      <entry key="M2" value="5.53261630096804E-90" />
-      <entry key="M5" value="1.98231296218325E-36" />
-      <entry key="M10" value="1.4079463633900437E-18" />
-      <entry key="M15" value="1.2561960021664666E-12" />
-      <entry key="M30" value="1.120801499894815E-6" />
-      <entry key="H1" value="0.0010586791298097906" />
-      <entry key="H2" value="0.03253734976622695" />
-      <entry key="H4" value="0.18038112364165765" />
-      <entry key="D1" value="0.7516780145787696" />
-      <entry key="W1" value="0.9600420685077716" />
+      <entry key="S60" value="0.0" />
+      <entry key="M2" value="3.1257471812119744E-275" />
+      <entry key="M5" value="1.577544211012115E-110" />
+      <entry key="M10" value="1.2560032687107604E-55" />
+      <entry key="M15" value="2.5079979649433604E-37" />
+      <entry key="M30" value="5.007991578410812E-19" />
+      <entry key="H1" value="7.076716454974591E-10" />
+      <entry key="H2" value="2.6602098516798598E-5" />
+      <entry key="H4" value="0.005157722221756288" />
+      <entry key="D1" value="0.4156645540449234" />
+      <entry key="W1" value="0.8821343081255879" />
     </decayedSelected>
     <decayedShown>
       <entry key="MS100" value="0.9659363289248456" />
@@ -103,15 +99,15 @@
       <entry key="S30" value="0.9998844821426083" />
       <entry key="S60" value="0.9999422394031608" />
       <entry key="M2" value="0.9999711192845325" />
-      <entry key="M5" value="0.9999884476386992" />
-      <entry key="M10" value="1.000004070316692" />
-      <entry key="M15" value="1.0007364809842287" />
-      <entry key="M30" value="1.0616070736846197" />
-      <entry key="H1" value="1.672532779998596" />
-      <entry key="H2" value="4.067763092698452" />
-      <entry key="H4" value="9.704151481571984" />
-      <entry key="D1" value="26.33908169845551" />
-      <entry key="W1" value="31.93971762080203" />
+      <entry key="M5" value="0.99998844761372" />
+      <entry key="M10" value="0.9999942237901777" />
+      <entry key="M15" value="0.9999961491897447" />
+      <entry key="M30" value="0.999998074593493" />
+      <entry key="H1" value="1.0000001552967615" />
+      <entry key="H2" value="1.003325266912976" />
+      <entry key="H4" value="1.2774751222073724" />
+      <entry key="D1" value="15.565043017953279" />
+      <entry key="W1" value="30.347798001649085" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
@@ -143,7 +139,7 @@
     "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
     "git-widget-placeholder": "master",
     "junie.onboarding.icon.badge.shown": "true",
-    "last_opened_file_path": "/home/otk/Desktop/stage6_patch./backtest",
+    "last_opened_file_path": "/home/otk/PycharmProjects/Algo_traid_system",
     "node.js.detected.package.eslint": "true",
     "node.js.detected.package.jshint": "true",
     "node.js.detected.package.tslint": "true",
@@ -167,10 +163,10 @@
     </key>
     <key name="MoveFile.RECENT_KEYS">
       <recent name="$PROJECT_DIR$/tools" />
+      <recent name="$PROJECT_DIR$/backtest" />
       <recent name="$PROJECT_DIR$/tests" />
       <recent name="$PROJECT_DIR$/state" />
       <recent name="$PROJECT_DIR$/signals" />
-      <recent name="$PROJECT_DIR$/levels" />
     </key>
   </component>
   <component name="RunManager">
@@ -216,7 +212,7 @@
       <workItem from="1790574886407" duration="8823000" />
       <workItem from="1790668501936" duration="10367000" />
       <workItem from="1790691012812" duration="259000" />
-      <workItem from="1790744561257" duration="13932000" />
+      <workItem from="1790744561257" duration="16179000" />
     </task>
     <task id="LOCAL-00001" summary="init commit">
       <option name="closed" value="true" />
@@ -274,7 +270,15 @@
       <option name="project" value="LOCAL" />
       <updated>1790758802638</updated>
     </task>
-    <option name="localTasksCounter" value="8" />
+    <task id="LOCAL-00008" summary="add fix 2 Блокування після 3 збитків&#10;Модуль 2: рівні тепер перераховуються раз на ~тиждень.&#10;Модуль 4: імпульс міряється в середніх барах M15, а не в ADR.">
+      <option name="closed" value="true" />
+      <created>1790832675428</created>
+      <option name="number" value="00008" />
+      <option name="presentableId" value="LOCAL-00008" />
+      <option name="project" value="LOCAL" />
+      <updated>1790832675428</updated>
+    </task>
+    <option name="localTasksCounter" value="9" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -288,7 +292,8 @@
     <MESSAGE value="add dash mod4" />
     <MESSAGE value="add fix" />
     <MESSAGE value="add fix 1" />
-    <option name="LAST_COMMIT_MESSAGE" value="add fix 1" />
+    <MESSAGE value="add fix 2 Блокування після 3 збитків&#10;Модуль 2: рівні тепер перераховуються раз на ~тиждень.&#10;Модуль 4: імпульс міряється в середніх барах M15, а не в ADR." />
+    <option name="LAST_COMMIT_MESSAGE" value="add fix 2 Блокування після 3 збитків&#10;Модуль 2: рівні тепер перераховуються раз на ~тиждень.&#10;Модуль 4: імпульс міряється в середніх барах M15, а не в ADR." />
   </component>
   <component name="com.intellij.coverage.CoverageDataManagerImpl">
     <SUITE FILE_PATH="coverage/Algo_traid_system$.coverage" NAME=" Coverage Results" MODIFIED="1790831317631" SOURCE_PROVIDER="com.intellij.coverage.DefaultCoverageFileProvider" RUNNER="coverage.py" COVERAGE_BY_TEST_ENABLED="false" COVERAGE_TRACING_ENABLED="false" WORKING_DIRECTORY="$PROJECT_DIR$" />

@@ -376,7 +376,12 @@ def test_dod_one_signal_through_whole_pipeline_gives_eleven_records(config, stor
     m15_bars = [
         bar("EURUSD", "M15", m15_day, 1.10005, 1.10015, 1.10000, 1.10010),
         bar("EURUSD", "M15", m15_day + timedelta(minutes=15), 1.10010, 1.10210, 1.10005, 1.10200),
-        bar("EURUSD", "M15", m15_day + timedelta(minutes=30), 1.10200, 1.10660, 1.10190, 1.10650),
+        bar("EURUSD", "M15", m15_day + timedelta(minutes=30), 1.10200, 1.10300, 1.10190, 1.10290),
+        bar("EURUSD", "M15", m15_day + timedelta(minutes=45), 1.10290, 1.10300, 1.10250, 1.10270),
+        bar("EURUSD", "M15", m15_day + timedelta(minutes=60), 1.10270, 1.10280, 1.10240, 1.10250),
+        # Етап 6: вхід виконується лише після вікна підтвердження і повернення ціни до L
+        bar("EURUSD", "M15", m15_day + timedelta(minutes=75), 1.10250, 1.10260, 1.10000, 1.10040),
+        bar("EURUSD", "M15", m15_day + timedelta(minutes=90), 1.10040, 1.10660, 1.10030, 1.10650),
     ]
     result = run_backtest("EURUSD", h1_bars, m15_bars, config, store, logger)
     assert len(result.trades) == 1

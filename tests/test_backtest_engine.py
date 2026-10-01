@@ -274,7 +274,12 @@ def test_run_backtest_end_to_end_take_profit(config, store):
     m15_bars = [
         m15(m15_day, 1.10005, 1.10015, 1.10000, 1.10010),                       # дотик рівня
         m15(m15_day + timedelta(minutes=15), 1.10010, 1.10210, 1.10005, 1.10200),  # розворот -> rebound
-        m15(m15_day + timedelta(minutes=30), 1.10200, 1.10660, 1.10190, 1.10650),  # імпульс + TP зачеплено
+        m15(m15_day + timedelta(minutes=30), 1.10200, 1.10300, 1.10190, 1.10290),  # імпульс, TP ще не зачеплено
+        m15(m15_day + timedelta(minutes=45), 1.10290, 1.10300, 1.10250, 1.10270),  # кінець вікна підтвердження
+        m15(m15_day + timedelta(minutes=60), 1.10270, 1.10280, 1.10240, 1.10250),
+        # Етап 6: ліміт-вхід на L виконується лише коли ціна повертається до рівня (після вікна підтвердження)
+        m15(m15_day + timedelta(minutes=75), 1.10250, 1.10260, 1.10000, 1.10040),  # торкається L -> заповнення
+        m15(m15_day + timedelta(minutes=90), 1.10040, 1.10660, 1.10030, 1.10650),  # TP зачеплено
     ]
 
     result = run_backtest("EURUSD", h1_bars, m15_bars, config, store)
@@ -301,8 +306,10 @@ def test_run_backtest_end_to_end_stop_loss(config, store):
     m15_bars = [
         m15(m15_day, 1.10005, 1.10015, 1.10000, 1.10010),
         m15(m15_day + timedelta(minutes=15), 1.10010, 1.10210, 1.10005, 1.10200),
-        m15(m15_day + timedelta(minutes=30), 1.10200, 1.10660, 1.10190, 1.10650),  # підтверджує, SL/TP не зачіплено
-        m15(m15_day + timedelta(minutes=45), 1.10650, 1.10660, 1.09990, 1.10000),  # пробиває SL
+        m15(m15_day + timedelta(minutes=30), 1.10200, 1.10300, 1.10190, 1.10290),  # підтверджує, SL/TP не зачіплено
+        m15(m15_day + timedelta(minutes=45), 1.10290, 1.10300, 1.10250, 1.10270),
+        m15(m15_day + timedelta(minutes=60), 1.10270, 1.10280, 1.10240, 1.10250),
+        m15(m15_day + timedelta(minutes=75), 1.10250, 1.10260, 1.09990, 1.10000),  # заповнення на L і пробиття SL
     ]
 
     result = run_backtest("EURUSD", h1_bars, m15_bars, config, store)
@@ -312,6 +319,9 @@ def test_run_backtest_end_to_end_stop_loss(config, store):
     assert trade.exit_reason == "stop_loss"
     assert trade.pnl_r == -1.0
     assert trade.stop_loss == pytest.approx(1.099985, abs=1e-9)
+    # Етап 6: день збитку фіксується, інакше стоп 11.8 після 3 збитків ніколи б не знімався
+    count, last_loss_day = store.get_loss_streak("EURUSD")
+    assert count == 1 and last_loss_day == trade.exit_bar_time[:10]
 
 
 def test_run_backtest_rejects_when_no_opposite_level_for_tp(config, store):
@@ -349,3 +359,68 @@ def test_run_backtest_empty_m15_returns_empty_result(config, store):
     result = run_backtest("EURUSD", h1_bars, [], config, store)
     assert result.trades == []
     assert result.open_at_end == 0
+
+
+# ---- find_limit_fill_index (Етап 6: усунення lookahead — вхід не раніше, ніж після вікна підтвердження) ----
+
+def _fill_bars(specs, start=datetime(2026, 1, 6, 0, 0)):
+    return [
+        Bar(symbol="EURUSD", timeframe="M15", bar_time_raw=(start + timedelta(minutes=15 * k)).strftime("%Y.%m.%dT%H:%M"),
+            bar_time_dt=start + timedelta(minutes=15 * k), open=o, high=h, low=l, close=c,
+            tick_volume=1, spread=1, real_volume=0)
+        for k, (o, h, l, c) in enumerate(specs)
+    ]
+
+
+def test_limit_fill_long_waits_for_price_to_reach_entry():
+    from backtest.engine import find_limit_fill_index
+    config = AppConfig.load(DEFAULT_CONFIG_PATH)
+    bars = _fill_bars([(1.1520, 1.1530, 1.1515, 1.1525), (1.1525, 1.1528, 1.1510, 1.1512), (1.1512, 1.1514, 1.1498, 1.1500)])
+    idx, status = find_limit_fill_index(+1, 1.1500, 1.1560, "2026.01.06T00:00", bars, 0, config)
+    assert (idx, status) == (2, "filled")      # на барах 0..1 ціна ще вище L
+
+
+def test_limit_fill_cancelled_when_tp_reached_before_entry():
+    from backtest.engine import find_limit_fill_index
+    config = AppConfig.load(DEFAULT_CONFIG_PATH)
+    bars = _fill_bars([(1.1520, 1.1530, 1.1515, 1.1525), (1.1525, 1.1565, 1.1520, 1.1560)])
+    idx, status = find_limit_fill_index(+1, 1.1500, 1.1560, "2026.01.06T00:00", bars, 0, config)
+    assert idx is None and status == "tp_before_fill"
+
+
+def test_limit_fill_short_mirrors():
+    from backtest.engine import find_limit_fill_index
+    config = AppConfig.load(DEFAULT_CONFIG_PATH)
+    bars = _fill_bars([(1.1480, 1.1490, 1.1470, 1.1475), (1.1475, 1.1502, 1.1474, 1.1498)])
+    idx, status = find_limit_fill_index(-1, 1.1500, 1.1440, "2026.01.06T00:00", bars, 0, config)
+    assert (idx, status) == (1, "filled")
+
+
+def test_limit_fill_expires_without_touch():
+    from backtest.engine import find_limit_fill_index
+    config = AppConfig.load(DEFAULT_CONFIG_PATH)
+    n = config.get("trade_lifecycle", "max_bars_open") + 5
+    bars = _fill_bars([(1.1520, 1.1525, 1.1515, 1.1520)] * n)
+    idx, status = find_limit_fill_index(+1, 1.1500, 1.1560, "2026.01.06T00:00", bars, 0, config)
+    assert idx is None and status == "expired_before_fill"
+
+
+def test_run_backtest_order_cancelled_when_price_runs_to_tp_without_returning_to_entry(config, store):
+    """Регресія lookahead (Етап 6): rebound підтвердився, але ціна не повернулась до L і одразу пішла
+    до TP — ліміт-наказ на L не виконується, угоди немає (раніше рахувався умовний виграш)."""
+    h1_bars = _background_h1_history()
+    _insert_level(store, 1.10000, "support")
+    _insert_level(store, 1.10500, "resistance")
+    m15_day = h1_bars[-1].bar_time_dt + timedelta(hours=1)
+    m15_bars = [
+        m15(m15_day, 1.10005, 1.10015, 1.10000, 1.10010),
+        m15(m15_day + timedelta(minutes=15), 1.10010, 1.10210, 1.10005, 1.10200),
+        m15(m15_day + timedelta(minutes=30), 1.10200, 1.10300, 1.10190, 1.10290),
+        m15(m15_day + timedelta(minutes=45), 1.10290, 1.10300, 1.10250, 1.10270),
+        m15(m15_day + timedelta(minutes=60), 1.10270, 1.10280, 1.10240, 1.10250),
+        m15(m15_day + timedelta(minutes=75), 1.10250, 1.10660, 1.10240, 1.10650),   # TP без торкання L
+        m15(m15_day + timedelta(minutes=90), 1.10650, 1.10660, 1.10600, 1.10620),
+    ]
+    result = run_backtest("EURUSD", h1_bars, m15_bars, config, store)
+    assert result.trades == []
+    assert result.rejected_counts.get("order_tp_before_fill", 0) >= 1
