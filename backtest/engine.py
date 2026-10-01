@@ -356,6 +356,14 @@ def run_backtest(
             continue
 
         level_strengths = {lv.id: lv.strength for lv in active_levels}
+        # Кандидат міг бути створений на одному з попередніх барів, а його рівень — заархівований
+        # (refresh_levels / пруннінг) до бару сигналу: такий сигнал більше не торгується.
+        stale = [c for c in group if c.level_id not in level_strengths]
+        if stale:
+            rejected_counts["level_archived_before_signal"] += len(stale)
+            group = [c for c in group if c.level_id in level_strengths]
+            if not group:
+                continue
         tie_result = pattern_classifier.resolve_tie_break(group, level_strengths)
         for c in tie_result.rejected:
             rejected_counts[tie_result.reason or "tie_break_lost"] += 1

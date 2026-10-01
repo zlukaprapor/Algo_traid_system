@@ -19,6 +19,7 @@ from datetime import date
 from typing import Optional
 
 from config.symbol_configs import AppConfig
+from levels.level_engine import AVG_BAR_SIZE_WINDOW, average_bar_size
 from data.loader import Bar
 from signals.pattern_classifier import PatternCandidate
 from utils.pipeline_log import Check, PipelineLogger
@@ -66,8 +67,19 @@ def confirm_signal(
     i = candidate.signal_index
     close_i = m15_bars[i].close
 
-    if adr <= 0:
-        return ConfirmationResult(status="weak_confirmation", impulse_strength=0.0, reason="adr_unavailable")
+    # [Архітектурне рішення, Етап 6] Одиниця виміру імпульсу: "adr" — буквально п. 11.4
+    # (I >= k*ADR; на реальному EURUSD k=2 => 0% підтверджень: ADR≈43 піпси, найсильніший імпульс за
+    # 3 бари M15 ≈ 1.2 ADR), "avg_bar" — середній розмір M15-бара (як у критерії паранормального бару).
+    unit = config.get("confirmation", "impulse_unit", default="adr")
+    if unit == "avg_bar":
+        denom = average_bar_size(m15_bars, i, AVG_BAR_SIZE_WINDOW)
+        unavailable = "avg_bar_unavailable"
+    else:
+        denom = adr
+        unavailable = "adr_unavailable"
+
+    if denom <= 0:
+        return ConfirmationResult(status="weak_confirmation", impulse_strength=0.0, reason=unavailable)
 
     window_end = i + w
     have_full_window = (window_end < len(m15_bars))
@@ -77,7 +89,7 @@ def confirm_signal(
     for j in range(i + 1, last_available + 1):
         I = abs(m15_bars[j].close - close_i)
         best_impulse = max(best_impulse, I)
-    impulse_strength = best_impulse / adr
+    impulse_strength = best_impulse / denom
 
     if impulse_strength >= k_min:
         return ConfirmationResult(status="confirmed", impulse_strength=impulse_strength, reason="impulse_threshold_met")

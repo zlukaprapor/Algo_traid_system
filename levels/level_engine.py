@@ -282,6 +282,75 @@ def build_levels_offline(
     return candidates
 
 
+REFRESH_MATCH_EPS_MULT = 2.0   # [Інженерне рішення] свіжий кластер збігається з наявним рівнем, якщо |Δціни| <= mult*ε
+
+
+def refresh_levels(
+    bars_history: list[Bar], symbol: str, config: AppConfig, store: StateStore,
+) -> dict[str, int]:
+    """[Архітектурне рішення, відхилення від буквального п. 19.4] Періодична реконсиляція рівнів.
+
+    Без неї `active_levels` будуються один раз і далі лише нарощують дотики (`update_on_new_h1_bar`
+    нових рівнів не створює) — коли ціна йде в нову зону, біля неї рівнів немає взагалі, і сигналів 0
+    (виявлено на реальній історії EURUSD, Етап 6). П. 7 ТЗ вимагає «H1-апдейт перебудовує рівні»,
+    п. 19.4 забороняє повний рескан на кожен бар — тут компроміс: раз на `levels.refresh_every_h1_bars`
+    барів ідентифікація рівнів на останніх `max_age_days` історії + злиття зі станом:
+
+      1. активні рівні далі за `levels.max_distance_pct` від останнього close — архівуються;
+      2. свіжі кластери, що вже збігаються з активним рівнем того ж типу (|Δ| <= 2ε) — пропускаються
+         (стан `touches`/`rebound_stage` наявного рівня не скидається);
+      3. інші кластери в межах `max_distance_pct` від ціни — додаються як нові рівні;
+      4. звичайний пруннінг (вік + ліміт кількості).
+    """
+    stats = {"archived_far": 0, "inserted": 0}
+    if not bars_history:
+        return stats
+    last = bars_history[-1]
+    max_age_days = config.get("levels", "max_age_days")
+    cutoff_dt = last.bar_time_dt - timedelta(days=max_age_days)
+    start = len(bars_history)
+    while start > 0 and bars_history[start - 1].bar_time_dt >= cutoff_dt:
+        start -= 1
+    window = bars_history[start:]
+
+    sc = config.symbol(symbol)
+    eps = sc.price_delta(config.get("levels", "eps_points"))
+    max_dist = float(config.get("levels", "max_distance_pct", default=0.0) or 0.0) * last.close
+    price = last.close
+
+    active = store.get_active_levels(symbol)
+    if max_dist > 0:
+        far_ids = [r["id"] for r in active if abs(r["price"] - price) > max_dist]
+        if far_ids:
+            stats["archived_far"] = store.archive_levels_by_ids(far_ids)
+            active = [r for r in active if r["id"] not in set(far_ids)]
+
+    candidates = identify_levels(window, symbol, config)
+    tol = eps * REFRESH_MATCH_EPS_MULT
+    max_count = int(config.get("levels", "max_active_levels_per_symbol"))
+    fresh = []
+    for c in candidates:
+        if max_dist > 0 and abs(c.price - price) > max_dist:
+            continue
+        if any(r["level_type"] == c.level_type and abs(r["price"] - c.price) <= tol for r in active):
+            continue
+        fresh.append((compute_strength(c, candidates, config, symbol), c))
+    # Вставляємо лише найсильніші (решта однаково була б обрізана пруннінгом за лімітом кількості).
+    fresh.sort(key=lambda sc_: sc_[0], reverse=True)
+    for strength, c in fresh[:max_count]:
+        store.insert_level(
+            symbol=symbol, price=c.price, level_type=c.level_type,
+            strength=strength,
+            touches=len(c.touch_indices), false_breakouts=c.false_breakouts,
+            is_paranormal=c.is_paranormal,
+            first_touch_time=c.touch_times[0], last_touch_time=c.touch_times[-1],
+        )
+        stats["inserted"] += 1
+
+    _apply_pruning(symbol, config, store, last.bar_time_raw)
+    return stats
+
+
 def update_on_new_h1_bar(
     bars_history: list[Bar], symbol: str, config: AppConfig, store: StateStore,
     logger: Optional[PipelineLogger] = None,
@@ -336,6 +405,11 @@ def update_on_new_h1_bar(
             )
 
     _apply_pruning(symbol, config, store, bar.bar_time_raw)
+
+    # Періодична реконсиляція рівнів (див. refresh_levels). 0/відсутньо = вимкнено (поведінка до Етапу 6).
+    every = int(config.get("levels", "refresh_every_h1_bars", default=0) or 0)
+    if every > 0 and (len(bars_history) % every == 0 or not store.get_active_levels(symbol)):
+        refresh_levels(bars_history, symbol, config, store)
 
 
 def record_false_breakout(

@@ -150,3 +150,65 @@ def test_pruning_trims_excess_levels(config, store):
     removed = store.trim_excess_active_levels("EURUSD", max_count)
     assert removed == 5
     assert len(store.get_active_levels("EURUSD")) == max_count
+
+
+# ---- refresh_levels (Етап 6) ----
+
+def _zone_history(base: datetime, level: float, n_touches: int = 6) -> list[Bar]:
+    return _resistance_touch_series(base, level, n_touches)
+
+
+def _refresh_config(config: AppConfig, **levels) -> AppConfig:
+    return config.with_overrides({("levels", k): v for k, v in levels.items()})
+
+
+def test_refresh_adds_levels_in_new_price_zone(config, store):
+    """Історія спершу в зоні 1.10, потім ціна пішла в 1.20 — без refresh біля нової ціни рівнів немає."""
+    from levels.level_engine import refresh_levels
+    base = datetime(2025, 1, 1)
+    old = _zone_history(base, 1.1000)
+    new = _zone_history(old[-1].bar_time_dt + timedelta(hours=1), 1.2000)
+    history = old + new
+    cfg = _refresh_config(config, max_distance_pct=0.0)
+
+    build_levels_offline(old, "EURUSD", cfg, store)
+    assert not any(abs(r["price"] - 1.2000) < 0.02 for r in store.get_active_levels("EURUSD"))
+
+    stats = refresh_levels(history, "EURUSD", cfg, store)
+    prices = [r["price"] for r in store.get_active_levels("EURUSD")]
+    assert stats["inserted"] >= 1
+    assert any(abs(p - 1.2000) < 0.005 for p in prices)
+
+
+def test_refresh_does_not_duplicate_existing_level(config, store):
+    from levels.level_engine import refresh_levels
+    hist = _zone_history(datetime(2025, 1, 1), 1.1000)
+    cfg = _refresh_config(config, max_distance_pct=0.0)
+    build_levels_offline(hist, "EURUSD", cfg, store)
+    before = len(store.get_active_levels("EURUSD"))
+    stats = refresh_levels(hist, "EURUSD", cfg, store)
+    assert stats["inserted"] == 0
+    assert len(store.get_active_levels("EURUSD")) == before
+
+
+def test_refresh_archives_levels_too_far_from_price(config, store):
+    from levels.level_engine import refresh_levels
+    base = datetime(2025, 1, 1)
+    old = _zone_history(base, 1.1000)
+    new = _zone_history(old[-1].bar_time_dt + timedelta(hours=1), 1.2000)
+    cfg = _refresh_config(config, max_distance_pct=0.03)
+    build_levels_offline(old, "EURUSD", cfg, store)
+
+    stats = refresh_levels(old + new, "EURUSD", cfg, store)
+    prices = [r["price"] for r in store.get_active_levels("EURUSD")]
+    assert stats["archived_far"] >= 1
+    assert prices and all(abs(p - 1.2000) <= 0.03 * 1.2 for p in prices)
+
+
+def test_refresh_disabled_by_default_in_update_when_zero(config, store):
+    hist = _zone_history(datetime(2025, 1, 1), 1.1000)
+    cfg = _refresh_config(config, refresh_every_h1_bars=0)
+    build_levels_offline(hist, "EURUSD", cfg, store)
+    n = len(store.get_active_levels("EURUSD"))
+    update_on_new_h1_bar(hist, "EURUSD", cfg, store)
+    assert len(store.get_active_levels("EURUSD")) == n

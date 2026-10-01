@@ -379,6 +379,18 @@ class StateStore:
             )
             return cur.rowcount
 
+    def archive_levels_by_ids(self, ids: list[int]) -> int:
+        """Архівує конкретні рівні (refresh_levels: рівні, що опинились задалеко від ціни)."""
+        if not ids:
+            return 0
+        with self.transaction() as conn:
+            placeholders = ",".join("?" * len(ids))
+            cur = conn.execute(
+                f"UPDATE active_levels SET status='archived' WHERE status='active' AND id IN ({placeholders})",
+                list(ids),
+            )
+            return cur.rowcount
+
     def archive_all_levels(self, symbol: str) -> int:
         """Ручний повний рескан (--rebuild-levels, п. 19.4): деактивує всі
         поточні рівні символу перед build_levels_offline()."""

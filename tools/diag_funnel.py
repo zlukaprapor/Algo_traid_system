@@ -24,6 +24,8 @@ ap.add_argument("--files-dir", type=Path, default=None)
 ap.add_argument("--days", type=int, default=365)
 ap.add_argument("--eps", type=float, default=None)
 ap.add_argument("--sl-offset", type=float, default=None)
+ap.add_argument("--no-refresh", action="store_true", help="вимкнути періодичну перебудову рівнів (поведінка до Етапу 6)")
+ap.add_argument("--impulse-unit", choices=["adr", "avg_bar"], default=None)
 a = ap.parse_args()
 
 cfg = AppConfig.load(DEFAULT_CONFIG_PATH)
@@ -32,6 +34,10 @@ if a.eps is not None:
     ov[("levels", "eps_points")] = a.eps
 if a.sl_offset is not None:
     ov[("risk", "sl_tech_offset_points")] = a.sl_offset
+if a.no_refresh:
+    ov[("levels", "refresh_every_h1_bars")] = 0
+if a.impulse_unit:
+    ov[("confirmation", "impulse_unit")] = a.impulse_unit
 if ov:
     cfg = cfg.with_overrides(ov)
 
@@ -64,11 +70,13 @@ def _confirm_wrap(winner, m15_bars, h1_bars, config, symbol, logger=None, adr=No
     res = _orig_confirm(winner, m15_bars, h1_bars, config, symbol, logger, adr=adr)
     if res.status != "pending" and adr:
         i = winner.signal_index
-        best_I = res.impulse_strength * adr
+        w = int(config.get("confirmation", "confirmation_window_bars"))
+        last = min(i + w, len(m15_bars) - 1)
+        best_I = max((abs(m15_bars[j].close - m15_bars[i].close) for j in range(i + 1, last + 1)), default=0.0)
         lo = max(0, i - 20)
         bars_ = m15_bars[lo:i] or [m15_bars[i]]
         avg_bar = sum(b.high - b.low for b in bars_) / len(bars_)
-        _imp_adr.append(res.impulse_strength)
+        _imp_adr.append(best_I / adr)
         _imp_bar.append(best_I / avg_bar if avg_bar else 0.0)
         _adr_vals.append(adr)
     return res

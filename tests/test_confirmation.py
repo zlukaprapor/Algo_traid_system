@@ -1,3 +1,4 @@
+import pytest
 from datetime import datetime, timedelta
 
 from config.symbol_configs import AppConfig, DEFAULT_CONFIG_PATH
@@ -51,8 +52,12 @@ def _candidate(signal_index: int, bar_time="2026.01.06T00:15") -> PatternCandida
     )
 
 
+def _adr_config() -> AppConfig:
+    return AppConfig.load(DEFAULT_CONFIG_PATH).with_overrides({("confirmation", "impulse_unit"): "adr"})
+
+
 def test_confirm_signal_confirmed_within_window():
-    config = AppConfig.load(DEFAULT_CONFIG_PATH)
+    config = _adr_config()
     base = datetime(2026, 1, 6, 0, 0)
     m15_bars = [
         m15(base, 1.1500, 1.1510, 1.1495, 1.1500),               # i
@@ -77,7 +82,7 @@ def test_confirm_signal_weak_after_window_closed():
 
 
 def test_confirm_signal_pending_when_window_not_closed():
-    config = AppConfig.load(DEFAULT_CONFIG_PATH)
+    config = _adr_config()
     base = datetime(2026, 1, 6, 0, 0)
     m15_bars = [
         m15(base, 1.1500, 1.1502, 1.1499, 1.1501),
@@ -90,10 +95,53 @@ def test_confirm_signal_pending_when_window_not_closed():
 
 
 def test_confirm_signal_no_adr():
-    config = AppConfig.load(DEFAULT_CONFIG_PATH)
+    config = _adr_config()
     base = datetime(2026, 1, 6, 0, 0)
     m15_bars = [m15(base, 1.15, 1.1502, 1.1499, 1.1501), m15(base + timedelta(minutes=15), 1.15, 1.16, 1.14, 1.155)]
     cand = _candidate(signal_index=0)
     result = confirm_signal(cand, m15_bars, adr=0.0, config=config)
     assert result.status == "weak_confirmation"
     assert result.reason == "adr_unavailable"
+
+
+# ---- impulse_unit = avg_bar (Етап 6) ----
+
+def _avg_bar_config() -> AppConfig:
+    return AppConfig.load(DEFAULT_CONFIG_PATH).with_overrides({("confirmation", "impulse_unit"): "avg_bar"})
+
+
+def _flat_m15(n: int, start=datetime(2026, 1, 6, 0, 0), bar_range=0.0010) -> list[Bar]:
+    return [m15(start + timedelta(minutes=15 * k), 1.1500, 1.1500 + bar_range, 1.1500, 1.1500) for k in range(n)]
+
+
+def test_default_config_uses_avg_bar_unit():
+    assert AppConfig.load(DEFAULT_CONFIG_PATH).get("confirmation", "impulse_unit") == "avg_bar"
+
+
+def test_confirm_signal_avg_bar_confirmed_ignores_adr():
+    config = _avg_bar_config()
+    bars = _flat_m15(25)                                # сер. розмір бару = 0.0010
+    sig = 24
+    bars[sig] = m15(bars[sig].bar_time_dt, 1.1500, 1.1502, 1.1499, 1.1500)
+    bars += [m15(bars[sig].bar_time_dt + timedelta(minutes=15), 1.1500, 1.1530, 1.1499, 1.1525),  # I=0.0025 = 2.5 сер. бари
+             m15(bars[sig].bar_time_dt + timedelta(minutes=30), 1.1525, 1.1526, 1.1520, 1.1522),
+             m15(bars[sig].bar_time_dt + timedelta(minutes=45), 1.1522, 1.1523, 1.1519, 1.1521),
+             m15(bars[sig].bar_time_dt + timedelta(minutes=60), 1.1521, 1.1522, 1.1518, 1.1520)]
+    res = confirm_signal(_candidate(signal_index=sig), bars, adr=0.0100, config=config)   # ADR тут не впливає
+    assert res.status == "confirmed"
+    assert res.impulse_strength == pytest.approx(2.5, rel=0.05)
+
+
+def test_confirm_signal_avg_bar_weak_when_small_impulse():
+    config = _avg_bar_config()
+    bars = _flat_m15(30)
+    res = confirm_signal(_candidate(signal_index=24), bars, adr=0.0100, config=config)
+    assert res.status == "weak_confirmation"
+
+
+def test_confirm_signal_avg_bar_unavailable_without_history():
+    config = _avg_bar_config()
+    bars = _flat_m15(3)
+    res = confirm_signal(_candidate(signal_index=0), bars, adr=0.0100, config=config)
+    assert res.status == "weak_confirmation"
+    assert res.reason == "avg_bar_unavailable"

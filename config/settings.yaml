@@ -20,6 +20,10 @@ levels:
   min_touches: 3                # мінімум дотиків для валідного рівня
   paranormal_bar_mult: 2.0      # поріг паранормального бару (10.1.2)
   strength_weights: {touches: 1.0, false_breakouts: 1.5, paranormal: 1.0, historical: 0.5, mirror: 0.5}
+  # Етап 6: періодична реконсиляція рівнів (levels/level_engine.py: refresh_levels). Без неї рівні застигають
+  # і за рік опиняються за сотні піпсів від ціни (0 сигналів). 0 = вимкнено.
+  refresh_every_h1_bars: 120    # ~ раз на торговий тиждень (5*24 H1-барів)
+  max_distance_pct: 0.03        # рівні далі за 3% від ціни архівуються / не додаються
   max_age_days: 730             # пруннінг: рівень без дотиків довше — деактивується (п. 18)
   max_active_levels_per_symbol: 40   # верхня межа списку активних рівнів (п. 18)
   incremental_update_budget_sec: 5.0  # п. 19.4
@@ -28,7 +32,8 @@ signals:
   proximity_avg_bar_mult: 2.0   # [Інженерне рішення] бар атакує рівень, якщо дистанція діапазону до рівня <= mult * сер. розмір бару M15; 0 = вимкнено (буквально ТЗ)
 
 confirmation:
-  impulse_k_min: 2.0            # I >= k*ADR (10.4)
+  impulse_unit: avg_bar         # [Архітектурне рішення, Етап 6] avg_bar | adr (буквально ТЗ: на реальних даних 0% підтверджень)
+  impulse_k_min: 2.0            # I >= k*<одиниця> (10.4)
   impulse_k_strong: 3.0
   confirmation_window_bars: 3   # w — скільки барів M15 чекати на підтвердження
 
